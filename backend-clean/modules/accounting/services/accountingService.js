@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import {
   AccountingUser, AccountingTransaction, AccountingAccount, AccountingSupplier,
@@ -45,6 +46,26 @@ export const loginAccountingUser = async (username, password) => {
 
   const secret = process.env.ACCOUNTING_JWT_SECRET;
   if (!secret && process.env.NODE_ENV === 'production') throw Object.assign(new Error('Accounting authentication is not configured'), { status: 503 });
+  const token = jwt.sign({ id: user._id.toString(), scope: 'accounting' }, secret || 'isolated_accounting_development_secret', { expiresIn: '12h' });
+  return { token, user: { id: user._id, username: user.username, displayName: user.displayName, role: user.role } };
+};
+
+export const issueAdminAccountingSession = async (adminUser) => {
+  const secret = process.env.ACCOUNTING_JWT_SECRET;
+  if (!secret && process.env.NODE_ENV === 'production') throw Object.assign(new Error('Accounting authentication is not configured'), { status: 503 });
+
+  let user = await AccountingUser.findById(adminUser._id);
+  if (!user) {
+    const baseUsername = `admin_${String(adminUser.phone || adminUser._id).replace(/[^a-z0-9]/gi, '').toLowerCase()}`;
+    user = await AccountingUser.create({
+      _id: adminUser._id,
+      username: baseUsername,
+      passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12),
+      displayName: adminUser.name || 'Administrator',
+      role: 'accounting_admin',
+    });
+  }
+
   const token = jwt.sign({ id: user._id.toString(), scope: 'accounting' }, secret || 'isolated_accounting_development_secret', { expiresIn: '12h' });
   return { token, user: { id: user._id, username: user.username, displayName: user.displayName, role: user.role } };
 };

@@ -3,7 +3,7 @@ import {
   AccountingEmployee, AccountingDebt, AccountingDailyClosing, AccountingOwnerWithdrawal,
   AccountingAuditLog,
 } from '../models/accountingModels.js';
-import { audit, loginAccountingUser, AccountingModels } from '../services/accountingService.js';
+import { audit, loginAccountingUser, issueAdminAccountingSession, AccountingModels } from '../services/accountingService.js';
 import { validateLogin, validateMoneyRecord, validateParty } from '../validators/accountingValidators.js';
 import { connectAccountingDB } from '../config/accountingDb.js';
 
@@ -13,6 +13,15 @@ export const login = async (req, res) => {
   try {
     await connectAccountingDB();
     res.json(await loginAccountingUser(req.body.username, req.body.password));
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+};
+
+export const adminSession = async (req, res) => {
+  try {
+    await connectAccountingDB();
+    res.json(await issueAdminAccountingSession(req.user));
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }

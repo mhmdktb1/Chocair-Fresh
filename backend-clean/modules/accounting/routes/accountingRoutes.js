@@ -1,13 +1,14 @@
 import express from 'express';
 import { accountingAuth } from '../middleware/accountingAuthMiddleware.js';
+import { protect, admin } from '../../../middleware/authMiddleware.js';
 import {
-  login, me, dashboard, transactions, purchases, suppliers, customers, employees, debts,
+  adminSession, me, dashboard, transactions, purchases, suppliers, customers, employees, debts,
   cashSafe, reports, dailyClosing, withdrawals, auditLogs,
 } from '../controllers/accountingController.js';
 
 const router = express.Router();
 
-router.post('/auth/login', login);
+router.post('/auth/admin-session', protect, admin, adminSession);
 router.use(accountingAuth);
 router.get('/me', me);
 router.get('/dashboard', dashboard);

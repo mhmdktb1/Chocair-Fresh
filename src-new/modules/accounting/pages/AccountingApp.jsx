@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calculator, LayoutDashboard, ArrowLeftRight, ShoppingCart, Users, BriefcaseBusiness, Scale, Wallet, Landmark, FileBarChart, LogOut, Menu, X } from 'lucide-react';
+import { Calculator, LayoutDashboard, ArrowLeftRight, ShoppingCart, Users, BriefcaseBusiness, Scale, Wallet, FileBarChart, Menu, X } from 'lucide-react';
 import { accountingApi } from '../services/accountingApi';
 import './AccountingApp.css';
 
@@ -20,9 +20,7 @@ const AccountingApp = () => {
   const [user, setUser] = useState(null);
   const [active, setActive] = useState('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [login, setLogin] = useState({ username: '', password: '' });
-  const [loginError, setLoginError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [sessionError, setSessionError] = useState('');
   const [dashboard, setDashboard] = useState(null);
 
   useEffect(() => {
@@ -34,39 +32,37 @@ const AccountingApp = () => {
   }, [token]);
 
   useEffect(() => {
+    if (token) return;
+    const adminToken = localStorage.getItem('token');
+    if (!adminToken) {
+      setSessionError('يجب تسجيل الدخول كمسؤول في لوحة المتجر أولاً');
+      return;
+    }
+
+    accountingApi.post('/auth/admin-session', {}, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    }).then(({ data }) => {
+      localStorage.setItem('chocair_accounting_token', data.token);
+      setUser(data.user);
+      setToken(data.token);
+      setSessionError('');
+    }).catch((error) => {
+      setSessionError(error.response?.data?.message || 'تعذر فتح الحسابات للمسؤول');
+    });
+  }, [token]);
+
+  useEffect(() => {
     if (!token) return;
     if (active === 'dashboard') accountingApi.get('/dashboard').then(({ data }) => setDashboard(data)).catch(() => setDashboard(null));
   }, [active, token]);
 
-
-  const handleLogin = async (event) => {
-    event.preventDefault();
-    setLoading(true); setLoginError('');
-    try {
-      const { data } = await accountingApi.post('/auth/login', login);
-      localStorage.setItem('chocair_accounting_token', data.token);
-      setUser(data.user); setToken(data.token);
-    } catch (error) {
-      setLoginError(error.response?.data?.message || 'تعذر تسجيل الدخول');
-    } finally { setLoading(false); }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('chocair_accounting_token');
-    setToken(null); setUser(null);
-  };
-
   if (!token) return (
-    <div className="accounting-login-wrap">
-      <form className="accounting-login-card" onSubmit={handleLogin} dir="rtl">
+    <div className="accounting-login-wrap" dir="rtl">
+      <div className="accounting-login-card">
         <div className="accounting-login-icon"><Calculator size={30} /></div>
-        <h2>تسجيل دخول الحسابات</h2>
-        <p>جلسة مستقلة لا ترتبط بحساب المتجر الإلكتروني</p>
-        <label>اسم المستخدم<input value={login.username} onChange={(e) => setLogin({ ...login, username: e.target.value })} autoComplete="username" required /></label>
-        <label>كلمة المرور<input type="password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} autoComplete="current-password" required /></label>
-        {loginError && <div className="accounting-login-error">{loginError}</div>}
-        <button type="submit" disabled={loading}>{loading ? 'جاري الدخول...' : 'دخول'}</button>
-      </form>
+        <h2>الحسابات</h2>
+        {sessionError ? <div className="accounting-login-error">{sessionError}</div> : <p>جاري فتح التطبيق المالي للمسؤول...</p>}
+      </div>
     </div>
   );
 
@@ -78,7 +74,6 @@ const AccountingApp = () => {
       <aside className={`accounting-sidebar ${mobileOpen ? 'open' : ''}`}>
         <div className="accounting-brand"><div className="accounting-brand-icon"><Calculator size={21} /></div><div><strong>الحسابات</strong><span>التطبيق المالي المستقل</span></div><button className="accounting-close" onClick={() => setMobileOpen(false)}><X size={18} /></button></div>
         <nav>{nav.map((item) => { const Icon = item.icon; return <button key={item.id} className={active === item.id ? 'active' : ''} onClick={() => { setActive(item.id); setMobileOpen(false); }}><Icon size={18} /><span>{item.label}</span></button>; })}</nav>
-        <button className="accounting-logout" onClick={logout}><LogOut size={17} /><span>تسجيل الخروج</span></button>
       </aside>
       <main className="accounting-main">
         <header className="accounting-header"><button className="accounting-menu" onClick={() => setMobileOpen(true)}><Menu size={20} /></button><div><span>الحسابات المالية</span><h1>{activeItem.label}</h1></div><div className="accounting-user"><div>{user?.displayName?.charAt(0) || 'ح'}</div><span>{user?.displayName || 'مستخدم'}</span></div></header>
