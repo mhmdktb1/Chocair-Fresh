@@ -9,6 +9,7 @@ let mongoServer;
 let adminToken;
 
 beforeAll(async () => {
+  process.env.JWT_SECRET = 'existing_ecommerce_jwt_secret_for_test';
   mongoServer = await MongoMemoryServer.create();
   process.env.ACCOUNTING_MONGO_URI = mongoServer.getUri();
   await mongoose.connect(mongoServer.getUri(), { dbName: 'chocair_fresh_test' });
@@ -34,6 +35,19 @@ describe('isolated accounting API', () => {
       .get('/api/accounting/dashboard')
       .set('Authorization', `Bearer ${ecommerceJwt}`);
     expect(response.status).toBe(401);
+  });
+
+  it('opens an accounting session in production when only JWT_SECRET is configured', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.ACCOUNTING_JWT_SECRET;
+    process.env.JWT_SECRET = 'existing_ecommerce_jwt_secret_for_test';
+
+    const session = await request(app)
+      .post('/api/accounting/auth/admin-session')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(session.status).toBe(200);
+
+    process.env.NODE_ENV = 'test';
   });
 
   it('opens an accounting session for an admin and creates a transaction', async () => {

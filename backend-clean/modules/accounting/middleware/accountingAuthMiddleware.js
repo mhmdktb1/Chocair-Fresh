@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { AccountingUser } from '../models/accountingModels.js';
 import { connectAccountingDB } from '../config/accountingDb.js';
+import { getAccountingJwtSecret } from '../services/accountingService.js';
 
 export const accountingAuth = async (req, res, next) => {
   const header = req.headers.authorization;
@@ -9,12 +10,8 @@ export const accountingAuth = async (req, res, next) => {
   }
 
   try {
-    const secret = process.env.ACCOUNTING_JWT_SECRET;
-    if (!secret && process.env.NODE_ENV === 'production') {
-      return res.status(503).json({ message: 'Accounting authentication is not configured' });
-    }
     await connectAccountingDB();
-    const decoded = jwt.verify(header.slice(7), secret || 'isolated_accounting_development_secret');
+    const decoded = jwt.verify(header.slice(7), getAccountingJwtSecret());
     if (decoded.scope !== 'accounting') return res.status(401).json({ message: 'Invalid accounting session' });
 
     const user = await AccountingUser.findById(decoded.id).select('-passwordHash');

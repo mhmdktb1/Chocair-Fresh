@@ -8,6 +8,12 @@ import {
   AccountingAuditLog,
 } from '../models/accountingModels.js';
 
+export const getAccountingJwtSecret = () => (
+  process.env.ACCOUNTING_JWT_SECRET ||
+  process.env.JWT_SECRET ||
+  'isolated_accounting_development_secret'
+);
+
 export const getAccountingUsersForBootstrap = () => {
   const configured = [1, 2, 3].map((n) => ({
     username: process.env[`ACCOUNTING_USER_${n}_USERNAME`],
@@ -44,16 +50,11 @@ export const loginAccountingUser = async (username, password) => {
   if (!user || !user.active) throw Object.assign(new Error('Invalid accounting credentials'), { status: 401 });
   if (!await bcrypt.compare(password, user.passwordHash)) throw Object.assign(new Error('Invalid accounting credentials'), { status: 401 });
 
-  const secret = process.env.ACCOUNTING_JWT_SECRET;
-  if (!secret && process.env.NODE_ENV === 'production') throw Object.assign(new Error('Accounting authentication is not configured'), { status: 503 });
-  const token = jwt.sign({ id: user._id.toString(), scope: 'accounting' }, secret || 'isolated_accounting_development_secret', { expiresIn: '12h' });
+  const token = jwt.sign({ id: user._id.toString(), scope: 'accounting' }, getAccountingJwtSecret(), { expiresIn: '12h' });
   return { token, user: { id: user._id, username: user.username, displayName: user.displayName, role: user.role } };
 };
 
 export const issueAdminAccountingSession = async (adminUser) => {
-  const secret = process.env.ACCOUNTING_JWT_SECRET;
-  if (!secret && process.env.NODE_ENV === 'production') throw Object.assign(new Error('Accounting authentication is not configured'), { status: 503 });
-
   let user = await AccountingUser.findById(adminUser._id);
   if (!user) {
     const baseUsername = `admin_${String(adminUser.phone || adminUser._id).replace(/[^a-z0-9]/gi, '').toLowerCase()}`;
@@ -66,7 +67,7 @@ export const issueAdminAccountingSession = async (adminUser) => {
     });
   }
 
-  const token = jwt.sign({ id: user._id.toString(), scope: 'accounting' }, secret || 'isolated_accounting_development_secret', { expiresIn: '12h' });
+  const token = jwt.sign({ id: user._id.toString(), scope: 'accounting' }, getAccountingJwtSecret(), { expiresIn: '12h' });
   return { token, user: { id: user._id, username: user.username, displayName: user.displayName, role: user.role } };
 };
 
