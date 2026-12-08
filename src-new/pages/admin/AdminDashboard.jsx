@@ -19,7 +19,8 @@ import {
   VolumeX,
   Play,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Calculator
 } from 'lucide-react';
 import './AdminDashboard.css';
 import AdminOverview from './AdminOverview';
@@ -29,6 +30,7 @@ import AdminUsers from './AdminUsers';
 import AdminCategories from './AdminCategories';
 import AdminComments from './AdminComments';
 import HomeEditor from '../../components/admin/HomeEditor';
+import AccountingApp from '../../modules/accounting/pages/AccountingApp';
 import Loading from '../../components/common/Loading';
 import { useAuth } from '../../context/AuthContext';
 import { useAdmin } from '../../context/AdminContext';
@@ -60,12 +62,16 @@ const AdminDashboard = () => {
 
   // Allow URL hash or search param to set initial tab if provided
   useEffect(() => {
+    if (location.pathname === '/admin/accounts') {
+      setActiveTab('accounts');
+      return;
+    }
     const params = new URLSearchParams(location.search);
     const tabParam = params.get('tab');
     if (tabParam && ['orders', 'products', 'categories', 'users', 'analytics', 'comments', 'homepage'].includes(tabParam)) {
       setActiveTab(tabParam);
     }
-  }, [location.search]);
+  }, [location.pathname, location.search]);
 
   // Close notification popover when clicked outside
   useEffect(() => {
@@ -149,6 +155,11 @@ const AdminDashboard = () => {
       label: "Store CMS", 
       icon: Home 
     },
+    {
+      id: "accounts",
+      label: "الحسابات",
+      icon: Calculator
+    },
   ];
 
   const renderContent = () => {
@@ -160,6 +171,7 @@ const AdminDashboard = () => {
       case "analytics": return <AdminOverview />;
       case "comments": return <AdminComments />;
       case "homepage": return <HomeEditor />;
+      case "accounts": return <AccountingApp />;
       default: return <AdminOrders />;
     }
   };
@@ -239,7 +251,11 @@ const AdminDashboard = () => {
                 key={tab.id}
                 className={`nav-item ${activeTab === tab.id ? 'active' : ''}`}
                 onClick={() => {
-                  setActiveTab(tab.id);
+                  if (tab.id === 'accounts') {
+                    navigate('/admin/accounts');
+                  } else {
+                    setActiveTab(tab.id);
+                  }
                   setSidebarOpen(false);
                 }}
               >

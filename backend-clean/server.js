@@ -17,6 +17,8 @@ import userRoutes from './routes/userRoutes.js';
 import commentRoutes from './routes/commentRoutes.js';
 import recommendationRoutes from './recommendation/routes/recommendationRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
+import accountingRoutes from './modules/accounting/routes/accountingRoutes.js';
+import { connectAccountingDB } from './modules/accounting/config/accountingDb.js';
 
 dotenv.config();
 
@@ -36,6 +38,7 @@ process.on('unhandledRejection', (err) => {
 
 if (process.env.NODE_ENV !== 'test') {
   connectDB();
+  connectAccountingDB();
 }
 
 const app = express();
@@ -172,6 +175,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/recommend', recommendationRoutes);
 app.use('/api/webhook', webhookRoutes);
+app.use('/api/accounting', accountingRoutes);
 
 const __dirname = path.resolve();
 app.use('/uploads', express.static(path.join(__dirname, '/uploads')));
