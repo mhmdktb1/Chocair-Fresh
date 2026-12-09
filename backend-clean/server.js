@@ -18,7 +18,6 @@ import commentRoutes from './routes/commentRoutes.js';
 import recommendationRoutes from './recommendation/routes/recommendationRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import accountingRoutes from './modules/accounting/routes/accountingRoutes.js';
-import { connectAccountingDB } from './modules/accounting/config/accountingDb.js';
 
 dotenv.config();
 
@@ -38,11 +37,6 @@ process.on('unhandledRejection', (err) => {
 
 if (process.env.NODE_ENV !== 'test') {
   connectDB();
-  if (process.env.ACCOUNTING_MONGO_URI) {
-    connectAccountingDB().catch((error) => {
-      console.error(`Accounting database connection failed: ${error.message}`);
-    });
-  }
 }
 
 const app = express();

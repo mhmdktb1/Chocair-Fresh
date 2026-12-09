@@ -7,7 +7,8 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import app from '../../../server.js';
 import accountingConnection, { connectAccountingDB } from '../config/accountingDb.js';
-import { AccountingTransaction } from '../models/accountingModels.js';
+import { AccountingAccount, AccountingTransaction } from '../models/accountingModels.js';
+import * as accountingModels from '../models/accountingModels.js';
 
 jest.setTimeout(60000);
 
@@ -21,7 +22,7 @@ beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
   const uri = mongoServer.getUri();
   process.env.MONGO_URI = `${uri}store_test`;
-  process.env.ACCOUNTING_MONGO_URI = `${uri}accounting_test`;
+  delete process.env.ACCOUNTING_MONGO_URI;
   process.env.JWT_SECRET = 'store_auth_secret_used_only_for_test';
   process.env.ACCOUNTING_JWT_SECRET = 'separate_accounting_auth_secret_for_test';
   await mongoose.connect(process.env.MONGO_URI);
@@ -35,19 +36,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (accountingConnection.readyState === 1) await accountingConnection.close();
   await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
 });
 
 describe('Independent accounting API', () => {
-  it('refuses to point accounting at the store database', async () => {
-    const accountingUri = process.env.ACCOUNTING_MONGO_URI;
-    process.env.ACCOUNTING_MONGO_URI = process.env.MONGO_URI;
-    await expect(connectAccountingDB()).rejects.toMatchObject({ status: 503 });
-    process.env.ACCOUNTING_MONGO_URI = accountingUri;
-  });
-
   it('requires accounting authentication and rejects an e-commerce admin token', async () => {
     expect(await request(app).get('/api/accounting/dashboard').expect(401)).toBeDefined();
     await request(app)
@@ -56,18 +49,12 @@ describe('Independent accounting API', () => {
       .expect(401);
   });
 
-  it('reports missing accounting database configuration as service unavailable', async () => {
-    const accountingUri = process.env.ACCOUNTING_MONGO_URI;
-    delete process.env.ACCOUNTING_MONGO_URI;
-    try {
-      const response = await request(app)
-        .post('/api/accounting/auth/admin-session')
-        .set('Authorization', `Bearer ${storeToken}`)
-        .expect(503);
-      expect(response.body.message).toBe('ACCOUNTING_MONGO_URI is not configured');
-    } finally {
-      process.env.ACCOUNTING_MONGO_URI = accountingUri;
-    }
+  it('uses the existing MongoDB connection and namespaces every accounting collection', async () => {
+    expect(await connectAccountingDB()).toBe(mongoose.connection);
+    expect(accountingConnection).toBe(mongoose.connection);
+    expect(AccountingAccount.collection.name).toBe('accounting_accounts');
+    expect(AccountingTransaction.collection.name).toBe('accounting_transactions');
+    expect(Object.values(accountingModels).every(({ collection }) => collection.name.startsWith('accounting_'))).toBe(true);
   });
 
   it('exchanges a store admin session for an accounting-only session', async () => {
@@ -97,12 +84,11 @@ describe('Independent accounting API', () => {
     expect(transaction.body.amount).toBe(125);
     expect(await AccountingTransaction.countDocuments()).toBe(1);
     expect(await mongoose.connection.collection('orders').countDocuments()).toBe(1);
-    expect(accountingConnection.name).toBe('accounting_test');
+    expect(accountingConnection.name).toBe('store_test');
     expect(mongoose.connection.name).toBe('store_test');
     expect(accountingConnection.collection('accounting_transactions').name).toBe('accounting_transactions');
-    expect(await mongoose.connection.db.listCollections({ name: 'accounting_transactions' }).hasNext()).toBe(false);
     expect(await accountingConnection.db.listCollections({ name: 'accounting_accounts' }).hasNext()).toBe(true);
-    expect(await mongoose.connection.db.listCollections({ name: 'accounting_accounts' }).hasNext()).toBe(false);
+    expect(await mongoose.connection.db.listCollections({ name: 'accounting_transactions' }).hasNext()).toBe(true);
   });
 
   it('does not allow a non-admin store user to exchange a session', async () => {

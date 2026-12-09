@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import accountingConnection from '../config/accountingDb.js';
 
 const { Schema } = mongoose;
 
@@ -100,8 +99,8 @@ const auditLogSchema = new Schema({
   details: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true, collection: 'accounting_audit_logs' });
 
-const model = (name, schema, collection) => accountingConnection.models[name]
-  || accountingConnection.model(name, schema, collection);
+const model = (name, schema, collection) => mongoose.models[name]
+  || mongoose.model(name, schema, collection);
 
 export const AccountingUser = model('AccountingUser', accountingUserSchema, 'accounting_users');
 export const AccountingTransaction = model('AccountingTransaction', transactionSchema, 'accounting_transactions');
