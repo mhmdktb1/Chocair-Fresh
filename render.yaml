@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: chocair-fresh-backend
+    name: chocair-fresh
     env: node
     plan: free
     rootDir: backend-clean

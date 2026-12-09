@@ -18,8 +18,10 @@ import commentRoutes from './routes/commentRoutes.js';
 import recommendationRoutes from './recommendation/routes/recommendationRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import accountingRoutes from './modules/accounting/routes/accountingRoutes.js';
+import { logAccountingJwtDiagnostics } from './modules/accounting/services/accountingService.js';
 
 dotenv.config();
+if (process.env.NODE_ENV !== 'test') logAccountingJwtDiagnostics('startup');
 
 // Add global error handlers to debug crashes
 process.on('uncaughtException', (err) => {

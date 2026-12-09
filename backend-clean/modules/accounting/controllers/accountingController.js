@@ -15,6 +15,7 @@ import {
 import {
   audit,
   issueStoreAdminAccountingSession,
+  logAccountingJwtDiagnostics,
 } from '../services/accountingService.js';
 import { validateDebt, validateParty, validateTransaction } from '../validators/accountingValidators.js';
 
@@ -23,6 +24,7 @@ const requestBody = (body) => (
 );
 
 export const adminSession = async (req, res) => {
+  logAccountingJwtDiagnostics('admin-session');
   await connectAccountingDB();
   res.json(await issueStoreAdminAccountingSession(req.user));
 };

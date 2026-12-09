@@ -9,6 +9,7 @@ import app from '../../../server.js';
 import accountingConnection, { connectAccountingDB } from '../config/accountingDb.js';
 import { AccountingAccount, AccountingTransaction } from '../models/accountingModels.js';
 import * as accountingModels from '../models/accountingModels.js';
+import { logAccountingJwtDiagnostics } from '../services/accountingService.js';
 
 jest.setTimeout(60000);
 
@@ -41,6 +42,21 @@ afterAll(async () => {
 });
 
 describe('Independent accounting API', () => {
+  it('logs accounting JWT status without exposing the secret value', () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      logAccountingJwtDiagnostics('test');
+      expect(log).toHaveBeenCalledWith('[accounting-jwt:test]', expect.objectContaining({
+        configured: true,
+        length: process.env.ACCOUNTING_JWT_SECRET.length,
+        environment: 'test',
+      }));
+      expect(JSON.stringify(log.mock.calls)).not.toContain(process.env.ACCOUNTING_JWT_SECRET);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it('requires accounting authentication and rejects an e-commerce admin token', async () => {
     expect(await request(app).get('/api/accounting/dashboard').expect(401)).toBeDefined();
     await request(app)

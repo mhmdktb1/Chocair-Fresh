@@ -9,6 +9,19 @@ const requiredValue = (name) => {
   return value;
 };
 
+export const logAccountingJwtDiagnostics = (context) => {
+  const secret = process.env.ACCOUNTING_JWT_SECRET;
+  console.info(`[accounting-jwt:${context}]`, {
+    configured: Boolean(secret),
+    length: secret?.length || 0,
+    service: process.env.RENDER_SERVICE_NAME
+      || process.env.RENDER_SERVICE_ID
+      || process.env.RENDER_EXTERNAL_HOSTNAME
+      || 'unknown',
+    environment: process.env.NODE_ENV || 'unknown',
+  });
+};
+
 export const getAccountingJwtSecret = () => {
   const secret = requiredValue('ACCOUNTING_JWT_SECRET');
   if (secret.length < 32) {
