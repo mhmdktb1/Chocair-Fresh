@@ -1,9 +1,7 @@
 import express from 'express';
 import asyncHandler from 'express-async-handler';
-import { protect, admin } from '../../../middleware/authMiddleware.js';
-import { accountingAuth } from '../middleware/accountingAuthMiddleware.js';
+import { accountingAccess } from '../middleware/accountingAccessMiddleware.js';
 import {
-  adminSession,
   auditLogs,
   accounts,
   cashSafe,
@@ -14,7 +12,6 @@ import {
   employees,
   inventoryValuations,
   landlordTransactions,
-  me,
   purchases,
   reports,
   suppliers,
@@ -24,9 +21,7 @@ import {
 
 const router = express.Router();
 
-router.post('/auth/admin-session', protect, admin, asyncHandler(adminSession));
-router.use(accountingAuth);
-router.get('/auth/me', me);
+router.use(accountingAccess);
 router.get('/dashboard', asyncHandler(dashboard));
 router.get('/accounts', asyncHandler(accounts));
 

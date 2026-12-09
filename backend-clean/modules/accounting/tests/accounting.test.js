@@ -6,34 +6,26 @@ import jwt from 'jsonwebtoken';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import app from '../../../server.js';
-import accountingConnection, { connectAccountingDB } from '../config/accountingDb.js';
-import { AccountingAccount, AccountingTransaction } from '../models/accountingModels.js';
 import * as accountingModels from '../models/accountingModels.js';
-import { logAccountingJwtDiagnostics } from '../services/accountingService.js';
 
 jest.setTimeout(60000);
 
+const { AccountingTransaction, AccountingAuditLog } = accountingModels;
+
 let mongoServer;
-let storeToken;
-let storeAdminId;
+let adminToken;
+let adminId;
 
 beforeAll(async () => {
   const cachedBinary = fileURLToPath(new URL('../../../node_modules/.cache/mongodb-memory-server/mongod-x64-win32-6.0.14.exe', import.meta.url));
   if (existsSync(cachedBinary)) process.env.MONGOMS_SYSTEM_BINARY = cachedBinary;
   mongoServer = await MongoMemoryServer.create();
-  const uri = mongoServer.getUri();
-  process.env.MONGO_URI = `${uri}store_test`;
-  delete process.env.ACCOUNTING_MONGO_URI;
+  process.env.MONGO_URI = `${mongoServer.getUri()}store_test`;
   process.env.JWT_SECRET = 'store_auth_secret_used_only_for_test';
-  process.env.ACCOUNTING_JWT_SECRET = 'separate_accounting_auth_secret_for_test';
   await mongoose.connect(process.env.MONGO_URI);
-  const storeUser = await mongoose.connection.collection('users').insertOne({
-    name: 'Store Admin',
-    isAdmin: true,
-  });
-  storeAdminId = storeUser.insertedId;
-  storeToken = jwt.sign({ id: storeUser.insertedId }, process.env.JWT_SECRET);
-  await connectAccountingDB();
+  const admin = await mongoose.connection.collection('users').insertOne({ name: 'Store Admin', isAdmin: true });
+  adminId = admin.insertedId;
+  adminToken = jwt.sign({ id: adminId }, process.env.JWT_SECRET);
 });
 
 afterAll(async () => {
@@ -41,53 +33,33 @@ afterAll(async () => {
   if (mongoServer) await mongoServer.stop();
 });
 
-describe('Independent accounting API', () => {
-  it('logs accounting JWT status without exposing the secret value', () => {
-    const log = jest.spyOn(console, 'info').mockImplementation(() => {});
-    try {
-      logAccountingJwtDiagnostics('test');
-      expect(log).toHaveBeenCalledWith('[accounting-jwt:test]', expect.objectContaining({
-        configured: true,
-        length: process.env.ACCOUNTING_JWT_SECRET.length,
-        environment: 'test',
-      }));
-      expect(JSON.stringify(log.mock.calls)).not.toContain(process.env.ACCOUNTING_JWT_SECRET);
-    } finally {
-      log.mockRestore();
-    }
-  });
-
-  it('requires accounting authentication and rejects an e-commerce admin token', async () => {
-    expect(await request(app).get('/api/accounting/dashboard').expect(401)).toBeDefined();
+describe('Accounting API behind the existing admin session', () => {
+  it('rejects requests without a session and non-admin store users', async () => {
+    await request(app).get('/api/accounting/dashboard').expect(401);
+    const shopper = await mongoose.connection.collection('users').insertOne({ name: 'Shopper', isAdmin: false });
+    const shopperToken = jwt.sign({ id: shopper.insertedId }, process.env.JWT_SECRET);
     await request(app)
       .get('/api/accounting/dashboard')
-      .set('Authorization', `Bearer ${storeToken}`)
+      .set('Authorization', `Bearer ${shopperToken}`)
       .expect(401);
   });
 
-  it('uses the existing MongoDB connection and namespaces every accounting collection', async () => {
-    expect(await connectAccountingDB()).toBe(mongoose.connection);
-    expect(accountingConnection).toBe(mongoose.connection);
-    expect(AccountingAccount.collection.name).toBe('accounting_accounts');
-    expect(AccountingTransaction.collection.name).toBe('accounting_transactions');
-    expect(Object.values(accountingModels).every(({ collection }) => collection.name.startsWith('accounting_'))).toBe(true);
+  it('keeps every accounting model in an accounting_ collection of the shared database', () => {
+    const models = Object.values(accountingModels);
+    expect(models.every(({ collection }) => collection.name.startsWith('accounting_'))).toBe(true);
+    expect(models.every(({ db }) => db === mongoose.connection)).toBe(true);
   });
 
-  it('exchanges a store admin session for an accounting-only session', async () => {
-    const exchange = () => request(app)
-      .post('/api/accounting/auth/admin-session')
-      .set('Authorization', `Bearer ${storeToken}`)
-      .expect(200);
-    const [login, secondLogin] = await Promise.all([exchange(), exchange()]);
-    expect(login.body.user.role).toBe('accounting_admin');
-    expect(login.body.user.storeAdminId).toBe(String(storeAdminId));
-    expect(login.body.token).not.toBe(storeToken);
-    expect(secondLogin.body.user.id).toBe(login.body.user.id);
-
+  it('lets an admin use accounting with the existing token without touching store data', async () => {
     await mongoose.connection.collection('orders').insertOne({ totalPrice: 42 });
+    await request(app)
+      .get('/api/accounting/dashboard')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
     const transaction = await request(app)
       .post('/api/accounting/transactions')
-      .set('Authorization', `Bearer ${login.body.token}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
         type: 'income',
         category: 'manual-entry',
@@ -98,21 +70,10 @@ describe('Independent accounting API', () => {
       .expect(201);
 
     expect(transaction.body.amount).toBe(125);
+    expect(String(transaction.body.createdBy)).toBe(String(adminId));
     expect(await AccountingTransaction.countDocuments()).toBe(1);
+    expect((await AccountingAuditLog.findOne().lean()).actorName).toBe('Store Admin');
     expect(await mongoose.connection.collection('orders').countDocuments()).toBe(1);
-    expect(accountingConnection.name).toBe('store_test');
-    expect(mongoose.connection.name).toBe('store_test');
-    expect(accountingConnection.collection('accounting_transactions').name).toBe('accounting_transactions');
-    expect(await accountingConnection.db.listCollections({ name: 'accounting_accounts' }).hasNext()).toBe(true);
     expect(await mongoose.connection.db.listCollections({ name: 'accounting_transactions' }).hasNext()).toBe(true);
-  });
-
-  it('does not allow a non-admin store user to exchange a session', async () => {
-    const storeUser = await mongoose.connection.collection('users').insertOne({ name: 'Shopper', isAdmin: false });
-    const token = jwt.sign({ id: storeUser.insertedId }, process.env.JWT_SECRET);
-    await request(app)
-      .post('/api/accounting/auth/admin-session')
-      .set('Authorization', `Bearer ${token}`)
-      .expect(401);
   });
 });

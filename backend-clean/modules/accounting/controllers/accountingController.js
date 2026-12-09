@@ -1,4 +1,3 @@
-import { connectAccountingDB } from '../config/accountingDb.js';
 import {
   AccountingTransaction,
   AccountingAccount,
@@ -12,31 +11,12 @@ import {
   AccountingInventoryValuation,
   AccountingAuditLog,
 } from '../models/accountingModels.js';
-import {
-  audit,
-  issueStoreAdminAccountingSession,
-  logAccountingJwtDiagnostics,
-} from '../services/accountingService.js';
+import { audit } from '../services/accountingService.js';
 import { validateDebt, validateParty, validateTransaction } from '../validators/accountingValidators.js';
 
 const requestBody = (body) => (
   body && typeof body === 'object' && !Array.isArray(body) ? body : {}
 );
-
-export const adminSession = async (req, res) => {
-  logAccountingJwtDiagnostics('admin-session');
-  await connectAccountingDB();
-  res.json(await issueStoreAdminAccountingSession(req.user));
-};
-
-export const me = (req, res) => res.json({
-  user: {
-    id: req.accountingUser._id,
-    username: req.accountingUser.username,
-    displayName: req.accountingUser.displayName,
-    role: req.accountingUser.role,
-  },
-});
 
 export const dashboard = async (req, res) => {
   const [totals, transactionCount, openDebts, suppliers, customers, employees] = await Promise.all([
@@ -66,8 +46,8 @@ const createRecord = (Model, entity, validate, shape) => async (req, res) => {
   const body = requestBody(req.body);
   const error = validate(body);
   if (error) return res.status(400).json({ message: error });
-  const record = await Model.create(shape(body, req.accountingUser));
-  await audit(req.accountingUser, 'create', entity, record._id, record.toObject());
+  const record = await Model.create(shape(body, req.user));
+  await audit(req.user, 'create', entity, record._id, record.toObject());
   res.status(201).json(record);
 };
 
@@ -161,10 +141,10 @@ export const cashSafe = {
     const error = validateTransaction({ ...body, type: body.direction === 'in' ? 'income' : 'expense' });
     if (error) return res.status(400).json({ message: error });
     const record = await AccountingTransaction.create({
-      ...transactionFields({ ...body, type: body.direction === 'in' ? 'income' : 'expense' }, req.accountingUser),
+      ...transactionFields({ ...body, type: body.direction === 'in' ? 'income' : 'expense' }, req.user),
       direction: body.direction,
     });
-    await audit(req.accountingUser, 'create', 'cash_movement', record._id, record.toObject());
+    await audit(req.user, 'create', 'cash_movement', record._id, record.toObject());
     res.status(201).json(record);
   },
 };

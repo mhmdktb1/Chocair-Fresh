@@ -2,19 +2,6 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-const accountingUserSchema = new Schema({
-  username: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  displayName: { type: String, required: true, trim: true },
-  role: { type: String, required: true, enum: ['accounting_admin'], default: 'accounting_admin' },
-  authMethod: { type: String, required: true, enum: ['store_admin_sso'], default: 'store_admin_sso' },
-  sourceAdminId: { type: String, default: null },
-  active: { type: Boolean, default: true },
-}, { timestamps: true, collection: 'accounting_users' });
-accountingUserSchema.index(
-  { sourceAdminId: 1 },
-  { unique: true, partialFilterExpression: { sourceAdminId: { $type: 'string' } } },
-);
-
 const transactionSchema = new Schema({
   type: { type: String, required: true, enum: ['income', 'expense', 'adjustment'] },
   category: { type: String, required: true, trim: true },
@@ -24,7 +11,7 @@ const transactionSchema = new Schema({
   direction: { type: String, required: true, enum: ['in', 'out'] },
   transactionDate: { type: Date, required: true, default: Date.now },
   counterparty: { type: String, trim: true, default: '' },
-  createdBy: { type: Schema.Types.ObjectId, required: true, ref: 'AccountingUser' },
+  createdBy: { type: Schema.Types.ObjectId, required: true },
 }, { timestamps: true, collection: 'accounting_transactions' });
 
 const accountSchema = new Schema({
@@ -64,14 +51,14 @@ const dailyClosingSchema = new Schema({
   cashCounted: { type: Number, required: true, min: 0 },
   safeCounted: { type: Number, required: true, min: 0 },
   notes: { type: String, trim: true, default: '' },
-  createdBy: { type: Schema.Types.ObjectId, required: true, ref: 'AccountingUser' },
+  createdBy: { type: Schema.Types.ObjectId, required: true },
 }, { timestamps: true, collection: 'accounting_daily_closings' });
 
 const ownerWithdrawalSchema = new Schema({
   amount: { type: Number, required: true, min: 0.01 },
   description: { type: String, required: true, trim: true },
   transactionDate: { type: Date, required: true, default: Date.now },
-  createdBy: { type: Schema.Types.ObjectId, required: true, ref: 'AccountingUser' },
+  createdBy: { type: Schema.Types.ObjectId, required: true },
 }, { timestamps: true, collection: 'accounting_owner_withdrawals' });
 
 const landlordTransactionSchema = new Schema({
@@ -79,7 +66,7 @@ const landlordTransactionSchema = new Schema({
   direction: { type: String, required: true, enum: ['in', 'out'] },
   description: { type: String, required: true, trim: true },
   transactionDate: { type: Date, required: true, default: Date.now },
-  createdBy: { type: Schema.Types.ObjectId, required: true, ref: 'AccountingUser' },
+  createdBy: { type: Schema.Types.ObjectId, required: true },
 }, { timestamps: true, collection: 'accounting_landlord_transactions' });
 
 const inventoryValuationSchema = new Schema({
@@ -102,7 +89,6 @@ const auditLogSchema = new Schema({
 const model = (name, schema, collection) => mongoose.models[name]
   || mongoose.model(name, schema, collection);
 
-export const AccountingUser = model('AccountingUser', accountingUserSchema, 'accounting_users');
 export const AccountingTransaction = model('AccountingTransaction', transactionSchema, 'accounting_transactions');
 export const AccountingAccount = model('AccountingAccount', accountSchema, 'accounting_accounts');
 export const AccountingSupplier = model('AccountingSupplier', partySchema, 'accounting_suppliers');

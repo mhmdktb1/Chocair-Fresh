@@ -14,8 +14,6 @@ services:
         value: 5001
       - key: MONGO_URI
         sync: false
-      - key: ACCOUNTING_JWT_SECRET
-        generateValue: true
       - key: JWT_SECRET
         generateValue: true
       - key: CLIENT_URL

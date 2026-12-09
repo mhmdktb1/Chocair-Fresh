@@ -15,12 +15,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import accountingApi, {
-  accountingErrorMessage,
-  clearAccountingSession,
-  createAccountingAdminSession,
-  saveAccountingSession,
-} from '../services/accountingApi';
+import accountingApi, { accountingErrorMessage } from '../services/accountingApi';
 import { useAuth } from '../../../context/AuthContext';
 import './AccountingApp.css';
 
@@ -253,47 +248,12 @@ function DashboardCards({ data }) {
 export default function AccountingApp() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user: storeUser, isAdmin, logout: logoutStoreUser } = useAuth();
-  const storeAdminId = String(storeUser?._id || storeUser?.id || '');
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState('');
-  const [authAttempt, setAuthAttempt] = useState(0);
+  const { user, logout: logoutStoreUser } = useAuth();
+  const adminName = user?.name || 'مدير المتجر';
   const [pageData, setPageData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const establishAccountingSession = async () => {
-      clearAccountingSession();
-      setUser(null);
-      setAuthError('');
-      setAuthLoading(true);
-      const storeToken = localStorage.getItem('token');
-      if (!isAdmin || !storeAdminId || !storeToken) {
-        setAuthError('يلزم تسجيل الدخول بحساب مدير متجر فعال لفتح الحسابات.');
-        setAuthLoading(false);
-        return;
-      }
-
-      try {
-        const { data } = await createAccountingAdminSession(storeToken);
-        if (cancelled) return;
-        saveAccountingSession(data.token, data.user);
-        setUser(data.user);
-      } catch (requestError) {
-        if (!cancelled) setAuthError(accountingErrorMessage(requestError));
-      } finally {
-        if (!cancelled) setAuthLoading(false);
-      }
-    };
-    establishAccountingSession();
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdmin, storeAdminId, authAttempt]);
 
   const page = useMemo(() => {
     const slug = location.pathname.split('/').filter(Boolean).at(-1);
@@ -307,41 +267,20 @@ export default function AccountingApp() {
       const { data } = await accountingApi.get(endpointForPage(page));
       setPageData(data);
     } catch (requestError) {
-      if (requestError.response?.status === 401) {
-        clearAccountingSession();
-        setAuthAttempt((attempt) => attempt + 1);
-      } else {
-        setError(accountingErrorMessage(requestError));
-      }
+      setError(accountingErrorMessage(requestError));
     } finally {
       setLoading(false);
     }
   }, [page]);
 
   useEffect(() => {
-    if (user) loadPage();
-  }, [loadPage, user]);
+    loadPage();
+  }, [loadPage]);
 
   const logout = () => {
-    clearAccountingSession();
     logoutStoreUser();
     navigate('/login', { replace: true });
   };
-
-  if (authLoading) {
-    return <main className="accounting-access-message" dir="rtl">جارٍ التحقق من صلاحية مدير المتجر...</main>;
-  }
-  if (authError || !user) {
-    return (
-      <main className="accounting-access-message" dir="rtl">
-        <h1>تعذر فتح الحسابات</h1>
-        <p>{authError || 'تعذر التحقق من حساب مدير المتجر.'}</p>
-        <button className="accounting-primary-btn" onClick={() => setAuthAttempt((attempt) => attempt + 1)}>
-          إعادة المحاولة
-        </button>
-      </main>
-    );
-  }
 
   const activePage = pages.find((item) => item.id === page) || pages[0];
   const navigatePage = (id) => {
@@ -367,8 +306,8 @@ export default function AccountingApp() {
           ))}
         </nav>
         <div className="accounting-user">
-          <div className="accounting-user-avatar">{user.displayName?.slice(0, 1) || 'م'}</div>
-          <div className="accounting-user-name"><strong>{user.displayName || user.username}</strong><small>مستخدم حسابات</small></div>
+          <div className="accounting-user-avatar">{adminName.slice(0, 1)}</div>
+          <div className="accounting-user-name"><strong>{adminName}</strong><small>مدير المتجر</small></div>
           <button onClick={logout} title="تسجيل الخروج" aria-label="تسجيل الخروج"><LogOut size={18} /></button>
         </div>
       </aside>
@@ -377,14 +316,14 @@ export default function AccountingApp() {
         <header className="accounting-header">
           <button className="accounting-menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="فتح القائمة"><Menu size={21} /></button>
           <div><span className="accounting-eyebrow">نظام مالي منفصل</span><h1>{activePage.label}</h1></div>
-          <div className="accounting-header-user">{user.displayName || user.username}</div>
+          <div className="accounting-header-user">{adminName}</div>
         </header>
         <section className="accounting-content">
           {error && <div className="accounting-error accounting-page-error" role="alert">{error}</div>}
           {loading && <div className="accounting-loading">جارٍ تحميل البيانات...</div>}
           {!loading && page === 'dashboard' && (
             <>
-              <p className="accounting-welcome">مرحباً {user.displayName || user.username}، هذه بياناتك المالية المُدخلة يدوياً.</p>
+              <p className="accounting-welcome">مرحباً {adminName}، هذه بياناتك المالية المُدخلة يدوياً.</p>
               <DashboardCards data={pageData} />
               <div className="accounting-info-note"><Shield size={18} /> بيانات هذا النظام مستقلة ولا تتم مزامنتها مع طلبات المتجر.</div>
             </>
