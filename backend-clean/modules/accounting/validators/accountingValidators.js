@@ -2,13 +2,6 @@ const text = (value, max = 200) => typeof value === 'string' && value.trim().len
 const amount = (value) => Number.isFinite(Number(value)) && Number(value) > 0;
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export const validateLogin = (body = {}) => {
-  if (!isRecord(body)) return 'A valid username and password are required';
-  return text(body.username, 80) && typeof body.password === 'string' && body.password.length >= 1 && body.password.length <= 200
-    ? null
-    : 'A valid username and password are required';
-};
-
 export const validateTransaction = (body = {}) => {
   if (!isRecord(body)) return 'A transaction record is required';
   if (!['income', 'expense'].includes(body.type)) return 'Transaction type must be income or expense';

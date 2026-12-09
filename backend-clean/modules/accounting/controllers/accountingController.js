@@ -12,19 +12,19 @@ import {
   AccountingInventoryValuation,
   AccountingAuditLog,
 } from '../models/accountingModels.js';
-import { audit, loginAccountingUser } from '../services/accountingService.js';
-import { validateDebt, validateLogin, validateParty, validateTransaction } from '../validators/accountingValidators.js';
+import {
+  audit,
+  issueStoreAdminAccountingSession,
+} from '../services/accountingService.js';
+import { validateDebt, validateParty, validateTransaction } from '../validators/accountingValidators.js';
 
 const requestBody = (body) => (
   body && typeof body === 'object' && !Array.isArray(body) ? body : {}
 );
 
-export const login = async (req, res) => {
-  const body = requestBody(req.body);
-  const error = validateLogin(body);
-  if (error) return res.status(400).json({ message: error });
+export const adminSession = async (req, res) => {
   await connectAccountingDB();
-  res.json(await loginAccountingUser(body.username, body.password));
+  res.json(await issueStoreAdminAccountingSession(req.user));
 };
 
 export const me = (req, res) => res.json({

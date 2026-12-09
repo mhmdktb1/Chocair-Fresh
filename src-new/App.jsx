@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { ThemeProvider } from './context/ThemeContext';
@@ -7,7 +7,7 @@ import { CartProvider } from './context/CartContext';
 import { FavoritesProvider } from './context/FavoritesContext';
 import { AdminProvider } from './context/AdminContext';
 import { CMSProvider } from './context/CMSContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import Home from './pages/Home';
 import Shop from './pages/Shop';
 import Loading from './components/common/Loading';
@@ -15,6 +15,7 @@ import BottomNav from './components/layout/BottomNav';
 import FloatingContact from './components/common/FloatingContact';
 import { Seo } from './seo/useSeo';
 import { privateSeo } from './seo/pageSeo';
+import { prefetchCatalog } from './utils/resourceStore';
 
 // Scroll window to top on route navigation
 function ScrollToTop() {
@@ -86,6 +87,27 @@ const PrivatePage = ({ title, children }) => (
   </>
 );
 
+function AccountingAdminGate() {
+  const { user, isAdmin } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!user) navigate('/login', { replace: true });
+    else if (!isAdmin) navigate('/', { replace: true });
+  }, [user, isAdmin, navigate]);
+
+  if (!user || !isAdmin) return <Loading text="Verifying administrator access..." />;
+  return <AccountingApp />;
+}
+
+function AccountingRoute() {
+  return (
+    <AuthProvider>
+      <AccountingAdminGate />
+    </AuthProvider>
+  );
+}
+
 // Warm the most likely next pages once the browser is idle so navigation stays instant.
 const usePrefetchRoutes = () => {
   useEffect(() => {
@@ -103,6 +125,9 @@ const usePrefetchRoutes = () => {
 
 function StorefrontRoutes() {
   usePrefetchRoutes();
+  useEffect(() => {
+    prefetchCatalog();
+  }, []);
   return (
     <AuthProvider>
       <AdminProvider>
@@ -143,7 +168,7 @@ function App() {
         <ToastContainer position="top-right" autoClose={3000} />
         <Suspense fallback={<Loading />}>
           <Routes>
-            <Route path="/admin/accounts/*" element={<PrivatePage title="Accounting"><AccountingApp /></PrivatePage>} />
+            <Route path="/admin/accounts/*" element={<PrivatePage title="Accounting"><AccountingRoute /></PrivatePage>} />
             <Route path="*" element={<StorefrontRoutes />} />
           </Routes>
         </Suspense>

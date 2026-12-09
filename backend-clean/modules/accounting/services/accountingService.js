@@ -1,8 +1,7 @@
-import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { AccountingUser, AccountingAccount, AccountingAuditLog } from '../models/accountingModels.js';
 
-let accountingSetup;
+let accountingAccountsSetup;
 
 const requiredValue = (name) => {
   const value = process.env[name];
@@ -21,79 +20,72 @@ export const getAccountingJwtSecret = () => {
   return secret;
 };
 
-const configuredUsers = () => {
-  const users = [1, 2, 3].map((number) => ({
-    username: requiredValue(`ACCOUNTING_USER_${number}_USERNAME`).trim().toLowerCase(),
-    password: requiredValue(`ACCOUNTING_USER_${number}_PASSWORD`),
-    displayName: process.env[`ACCOUNTING_USER_${number}_NAME`]?.trim() || `Accounting User ${number}`,
-  }));
-  if (new Set(users.map(({ username }) => username)).size !== 3) {
-    throw Object.assign(new Error('Accounting usernames must be unique'), { status: 503 });
-  }
-  if (users.some(({ username }) => username.length === 0)) {
-    throw Object.assign(new Error('Accounting usernames must not be empty'), { status: 503 });
-  }
-  if (users.some(({ password }) => password.length < 12)) {
-    throw Object.assign(new Error('Accounting passwords must be at least 12 characters'), { status: 503 });
-  }
-  if (new Set(users.map(({ password }) => password)).size !== 3) {
-    throw Object.assign(new Error('Each accounting user must have a unique password'), { status: 503 });
-  }
-  return users;
-};
-
-const initializeAccountingSetup = async () => {
-  const users = configuredUsers();
-  const usernames = users.map(({ username }) => username);
-  await AccountingUser.updateMany({ username: { $nin: usernames } }, { $set: { active: false } });
-  for (const user of users) {
-    await AccountingUser.updateOne(
-      { username: user.username },
-      {
-        $set: {
-          passwordHash: await bcrypt.hash(user.password, 12),
-          displayName: user.displayName,
-          role: 'accounting_admin',
-          active: true,
-        },
-        $setOnInsert: { username: user.username },
-      },
-      { upsert: true, runValidators: true },
-    );
-  }
+const initializeAccountingAccounts = async () => {
   for (const [type, name] of [['cash', 'Cash'], ['safe', 'Safe'], ['bank', 'Bank']]) {
     await AccountingAccount.updateOne({ type }, { $setOnInsert: { type, name, openingBalance: 0 } }, { upsert: true });
   }
 };
 
-export const ensureAccountingUsers = async () => {
-  if (!accountingSetup) {
-    accountingSetup = initializeAccountingSetup().catch((error) => {
-      accountingSetup = null;
+export const ensureAccountingAccounts = async () => {
+  if (!accountingAccountsSetup) {
+    accountingAccountsSetup = initializeAccountingAccounts().catch((error) => {
+      accountingAccountsSetup = null;
       throw error;
     });
   }
-  return accountingSetup;
+  return accountingAccountsSetup;
 };
 
-export const loginAccountingUser = async (username, password) => {
-  await ensureAccountingUsers();
-  const user = await AccountingUser.findOne({
-    username: String(username).trim().toLowerCase(),
-    active: true,
-  }).select('+passwordHash');
-  if (!user || !await bcrypt.compare(password, user.passwordHash)) {
-    throw Object.assign(new Error('Invalid accounting credentials'), { status: 401 });
+export const issueStoreAdminAccountingSession = async (adminUser) => {
+  await ensureAccountingAccounts();
+  const sourceAdminId = String(adminUser._id);
+  const username = `store-admin-${sourceAdminId.toLowerCase()}`;
+  let user = await AccountingUser.findOne({ sourceAdminId });
+  if (!user) user = await AccountingUser.findById(adminUser._id);
+  if (!user) {
+    try {
+      user = await AccountingUser.findOneAndUpdate(
+        { sourceAdminId },
+        {
+          $set: {
+            displayName: adminUser.name || 'Store Administrator',
+            role: 'accounting_admin',
+            authMethod: 'store_admin_sso',
+            active: true,
+          },
+          $setOnInsert: { username, sourceAdminId },
+        },
+        { new: true, upsert: true, runValidators: true },
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      user = await AccountingUser.findOne({ sourceAdminId });
+      if (!user) throw error;
+    }
+  }
+  if (user) {
+    user.displayName = adminUser.name || 'Store Administrator';
+    user.role = 'accounting_admin';
+    user.authMethod = 'store_admin_sso';
+    user.sourceAdminId = sourceAdminId;
+    user.active = true;
+    await user.save();
   }
 
   const token = jwt.sign(
     { sub: user._id.toString(), scope: 'accounting' },
     getAccountingJwtSecret(),
-    { expiresIn: '12h', issuer: 'chocair-accounting' },
+    { expiresIn: '4h', issuer: 'chocair-accounting' },
   );
   return {
     token,
-    user: { id: user._id, username: user.username, displayName: user.displayName, role: user.role },
+    user: {
+      id: user._id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+      storeAdminId: sourceAdminId,
+    },
   };
 };
 

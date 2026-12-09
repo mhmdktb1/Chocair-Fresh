@@ -25,7 +25,13 @@ export const clearAccountingSession = () => {
   sessionStorage.removeItem('chocair_accounting_user');
 };
 
-export const hasAccountingSession = () => Boolean(sessionStorage.getItem(TOKEN_KEY));
+export const createAccountingAdminSession = (storeToken) => {
+  const url = `${API_BASE_URL.replace(/\/+$/, '')}/accounting/auth/admin-session`;
+  return axios.post(url, {}, {
+    timeout: 30000,
+    headers: { Authorization: `Bearer ${storeToken}` },
+  });
+};
 
 export const accountingErrorMessage = (error) => (
   error.response?.data?.message || error.message || 'تعذر إكمال العملية'

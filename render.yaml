@@ -18,24 +18,6 @@ services:
         sync: false
       - key: ACCOUNTING_JWT_SECRET
         sync: false
-      - key: ACCOUNTING_USER_1_USERNAME
-        sync: false
-      - key: ACCOUNTING_USER_1_PASSWORD
-        sync: false
-      - key: ACCOUNTING_USER_1_NAME
-        sync: false
-      - key: ACCOUNTING_USER_2_USERNAME
-        sync: false
-      - key: ACCOUNTING_USER_2_PASSWORD
-        sync: false
-      - key: ACCOUNTING_USER_2_NAME
-        sync: false
-      - key: ACCOUNTING_USER_3_USERNAME
-        sync: false
-      - key: ACCOUNTING_USER_3_PASSWORD
-        sync: false
-      - key: ACCOUNTING_USER_3_NAME
-        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: CLIENT_URL

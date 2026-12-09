@@ -124,7 +124,7 @@ const accountingAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
   message: {
-    message: 'Too many accounting login attempts from this IP, please try again in 15 minutes.',
+    message: 'Too many accounting session attempts from this IP, please try again in 15 minutes.',
   },
   standardHeaders: true,
   legacyHeaders: false,
@@ -153,7 +153,7 @@ const uploadLimiter = rateLimit({
 });
 
 app.use('/api/users/auth', authLimiter);
-app.use('/api/accounting/auth/login', accountingAuthLimiter);
+app.use('/api/accounting/auth/admin-session', accountingAuthLimiter);
 // Only throttle order *placement*. Applying this to every /api/orders request made the
 // admin dashboard's 8s order polling hit 429 after ~7 minutes, so orders stopped loading.
 app.post('/api/orders', orderLimiter);

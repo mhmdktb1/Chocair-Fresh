@@ -13,6 +13,7 @@ jest.setTimeout(60000);
 
 let mongoServer;
 let storeToken;
+let storeAdminId;
 
 beforeAll(async () => {
   const cachedBinary = fileURLToPath(new URL('../../../node_modules/.cache/mongodb-memory-server/mongod-x64-win32-6.0.14.exe', import.meta.url));
@@ -23,20 +24,12 @@ beforeAll(async () => {
   process.env.ACCOUNTING_MONGO_URI = `${uri}accounting_test`;
   process.env.JWT_SECRET = 'store_auth_secret_used_only_for_test';
   process.env.ACCOUNTING_JWT_SECRET = 'separate_accounting_auth_secret_for_test';
-  process.env.ACCOUNTING_USER_1_USERNAME = 'accounting-one';
-  process.env.ACCOUNTING_USER_1_PASSWORD = 'accounting-password-one';
-  process.env.ACCOUNTING_USER_1_NAME = 'Accounting One';
-  process.env.ACCOUNTING_USER_2_USERNAME = 'accounting-two';
-  process.env.ACCOUNTING_USER_2_PASSWORD = 'accounting-password-two';
-  process.env.ACCOUNTING_USER_2_NAME = 'Accounting Two';
-  process.env.ACCOUNTING_USER_3_USERNAME = 'accounting-three';
-  process.env.ACCOUNTING_USER_3_PASSWORD = 'accounting-password-three';
-  process.env.ACCOUNTING_USER_3_NAME = 'Accounting Three';
   await mongoose.connect(process.env.MONGO_URI);
   const storeUser = await mongoose.connection.collection('users').insertOne({
     name: 'Store Admin',
     isAdmin: true,
   });
+  storeAdminId = storeUser.insertedId;
   storeToken = jwt.sign({ id: storeUser.insertedId }, process.env.JWT_SECRET);
   await connectAccountingDB();
 });
@@ -63,12 +56,16 @@ describe('Independent accounting API', () => {
       .expect(401);
   });
 
-  it('logs in an independently configured user and writes only to accounting collections', async () => {
-    const login = await request(app)
-      .post('/api/accounting/auth/login')
-      .send({ username: 'accounting-one', password: 'accounting-password-one' })
+  it('exchanges a store admin session for an accounting-only session', async () => {
+    const exchange = () => request(app)
+      .post('/api/accounting/auth/admin-session')
+      .set('Authorization', `Bearer ${storeToken}`)
       .expect(200);
+    const [login, secondLogin] = await Promise.all([exchange(), exchange()]);
     expect(login.body.user.role).toBe('accounting_admin');
+    expect(login.body.user.storeAdminId).toBe(String(storeAdminId));
+    expect(login.body.token).not.toBe(storeToken);
+    expect(secondLogin.body.user.id).toBe(login.body.user.id);
 
     await mongoose.connection.collection('orders').insertOne({ totalPrice: 42 });
     const transaction = await request(app)
@@ -92,5 +89,14 @@ describe('Independent accounting API', () => {
     expect(await mongoose.connection.db.listCollections({ name: 'accounting_transactions' }).hasNext()).toBe(false);
     expect(await accountingConnection.db.listCollections({ name: 'accounting_accounts' }).hasNext()).toBe(true);
     expect(await mongoose.connection.db.listCollections({ name: 'accounting_accounts' }).hasNext()).toBe(false);
+  });
+
+  it('does not allow a non-admin store user to exchange a session', async () => {
+    const storeUser = await mongoose.connection.collection('users').insertOne({ name: 'Shopper', isAdmin: false });
+    const token = jwt.sign({ id: storeUser.insertedId }, process.env.JWT_SECRET);
+    await request(app)
+      .post('/api/accounting/auth/admin-session')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(401);
   });
 });

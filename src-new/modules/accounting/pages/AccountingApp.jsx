@@ -18,9 +18,10 @@ import {
 import accountingApi, {
   accountingErrorMessage,
   clearAccountingSession,
-  hasAccountingSession,
+  createAccountingAdminSession,
   saveAccountingSession,
 } from '../services/accountingApi';
+import { useAuth } from '../../../context/AuthContext';
 import './AccountingApp.css';
 
 const pages = [
@@ -44,52 +45,6 @@ const pages = [
 const endpointForPage = (page) => page === 'dashboard' ? '/dashboard' : `/${page}`;
 const money = (value) => `${Number(value || 0).toLocaleString('ar-LB')} ل.ل`;
 const dateLabel = (value) => value ? new Date(value).toLocaleDateString('ar-LB') : '—';
-
-function AccountingLogin({ onLogin }) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  const submit = async (event) => {
-    event.preventDefault();
-    setError('');
-    setSubmitting(true);
-    try {
-      const { data } = await accountingApi.post('/auth/login', { username, password });
-      saveAccountingSession(data.token, data.user);
-      onLogin(data.user);
-    } catch (requestError) {
-      setError(accountingErrorMessage(requestError));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <main className="accounting-login-page" dir="rtl">
-      <form className="accounting-login-card" onSubmit={submit}>
-        <div className="accounting-login-mark"><Calculator size={27} /></div>
-        <span className="accounting-eyebrow">CHOCAIR FRESH</span>
-        <h1>نظام الحسابات</h1>
-        <p>سجّل الدخول بحسابك المالي المستقل</p>
-        <label>
-          اسم المستخدم
-          <input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required />
-        </label>
-        <label>
-          كلمة المرور
-          <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
-        </label>
-        {error && <div className="accounting-error" role="alert">{error}</div>}
-        <button className="accounting-primary-btn" type="submit" disabled={submitting}>
-          {submitting ? 'جارٍ التحقق...' : 'دخول'}
-        </button>
-        <small>هذا الدخول مستقل عن حساب إدارة المتجر.</small>
-      </form>
-    </main>
-  );
-}
 
 function RecordForm({ page, onSaved }) {
   const [form, setForm] = useState({
@@ -298,18 +253,47 @@ function DashboardCards({ data }) {
 export default function AccountingApp() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [user, setUser] = useState(() => {
-    if (!hasAccountingSession()) return null;
-    try {
-      return JSON.parse(sessionStorage.getItem('chocair_accounting_user') || 'null');
-    } catch {
-      return null;
-    }
-  });
+  const { user: storeUser, isAdmin, logout: logoutStoreUser } = useAuth();
+  const storeAdminId = String(storeUser?._id || storeUser?.id || '');
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
+  const [authAttempt, setAuthAttempt] = useState(0);
   const [pageData, setPageData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const establishAccountingSession = async () => {
+      clearAccountingSession();
+      setUser(null);
+      setAuthError('');
+      setAuthLoading(true);
+      const storeToken = localStorage.getItem('token');
+      if (!isAdmin || !storeAdminId || !storeToken) {
+        setAuthError('يلزم تسجيل الدخول بحساب مدير متجر فعال لفتح الحسابات.');
+        setAuthLoading(false);
+        return;
+      }
+
+      try {
+        const { data } = await createAccountingAdminSession(storeToken);
+        if (cancelled) return;
+        saveAccountingSession(data.token, data.user);
+        setUser(data.user);
+      } catch (requestError) {
+        if (!cancelled) setAuthError(accountingErrorMessage(requestError));
+      } finally {
+        if (!cancelled) setAuthLoading(false);
+      }
+    };
+    establishAccountingSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, storeAdminId, authAttempt]);
 
   const page = useMemo(() => {
     const slug = location.pathname.split('/').filter(Boolean).at(-1);
@@ -325,7 +309,7 @@ export default function AccountingApp() {
     } catch (requestError) {
       if (requestError.response?.status === 401) {
         clearAccountingSession();
-        setUser(null);
+        setAuthAttempt((attempt) => attempt + 1);
       } else {
         setError(accountingErrorMessage(requestError));
       }
@@ -340,11 +324,24 @@ export default function AccountingApp() {
 
   const logout = () => {
     clearAccountingSession();
-    setUser(null);
-    navigate('/admin/accounts', { replace: true });
+    logoutStoreUser();
+    navigate('/login', { replace: true });
   };
 
-  if (!user) return <AccountingLogin onLogin={setUser} />;
+  if (authLoading) {
+    return <main className="accounting-access-message" dir="rtl">جارٍ التحقق من صلاحية مدير المتجر...</main>;
+  }
+  if (authError || !user) {
+    return (
+      <main className="accounting-access-message" dir="rtl">
+        <h1>تعذر فتح الحسابات</h1>
+        <p>{authError || 'تعذر التحقق من حساب مدير المتجر.'}</p>
+        <button className="accounting-primary-btn" onClick={() => setAuthAttempt((attempt) => attempt + 1)}>
+          إعادة المحاولة
+        </button>
+      </main>
+    );
+  }
 
   const activePage = pages.find((item) => item.id === page) || pages[0];
   const navigatePage = (id) => {

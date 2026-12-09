@@ -5,11 +5,16 @@ const { Schema } = mongoose;
 
 const accountingUserSchema = new Schema({
   username: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  passwordHash: { type: String, required: true, select: false },
   displayName: { type: String, required: true, trim: true },
   role: { type: String, required: true, enum: ['accounting_admin'], default: 'accounting_admin' },
+  authMethod: { type: String, required: true, enum: ['store_admin_sso'], default: 'store_admin_sso' },
+  sourceAdminId: { type: String, default: null },
   active: { type: Boolean, default: true },
 }, { timestamps: true, collection: 'accounting_users' });
+accountingUserSchema.index(
+  { sourceAdminId: 1 },
+  { unique: true, partialFilterExpression: { sourceAdminId: { $type: 'string' } } },
+);
 
 const transactionSchema = new Schema({
   type: { type: String, required: true, enum: ['income', 'expense', 'adjustment'] },
