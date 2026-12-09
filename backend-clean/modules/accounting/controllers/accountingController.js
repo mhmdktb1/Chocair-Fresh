@@ -1,131 +1,259 @@
+import { connectAccountingDB } from '../config/accountingDb.js';
 import {
-  AccountingTransaction, AccountingAccount, AccountingSupplier, AccountingCustomer,
-  AccountingEmployee, AccountingDebt, AccountingDailyClosing, AccountingOwnerWithdrawal,
+  AccountingTransaction,
+  AccountingAccount,
+  AccountingSupplier,
+  AccountingCustomer,
+  AccountingEmployee,
+  AccountingDebt,
+  AccountingDailyClosing,
+  AccountingOwnerWithdrawal,
+  AccountingLandlordTransaction,
+  AccountingInventoryValuation,
   AccountingAuditLog,
 } from '../models/accountingModels.js';
-import { audit, loginAccountingUser, issueAdminAccountingSession, AccountingModels } from '../services/accountingService.js';
-import { validateLogin, validateMoneyRecord, validateParty } from '../validators/accountingValidators.js';
-import { connectAccountingDB } from '../config/accountingDb.js';
+import { audit, loginAccountingUser } from '../services/accountingService.js';
+import { validateDebt, validateLogin, validateParty, validateTransaction } from '../validators/accountingValidators.js';
+
+const requestBody = (body) => (
+  body && typeof body === 'object' && !Array.isArray(body) ? body : {}
+);
 
 export const login = async (req, res) => {
-  const error = validateLogin(req.body);
+  const body = requestBody(req.body);
+  const error = validateLogin(body);
   if (error) return res.status(400).json({ message: error });
-  try {
-    await connectAccountingDB();
-    res.json(await loginAccountingUser(req.body.username, req.body.password));
-  } catch (err) {
-    res.status(err.status || 500).json({ message: err.message });
-  }
+  await connectAccountingDB();
+  res.json(await loginAccountingUser(body.username, body.password));
 };
 
-export const adminSession = async (req, res) => {
-  try {
-    await connectAccountingDB();
-    res.json(await issueAdminAccountingSession(req.user));
-  } catch (err) {
-    res.status(err.status || 500).json({ message: err.message });
-  }
-};
-
-export const me = (req, res) => res.json({ user: req.accountingUser });
-
-const listAndCreate = (Model, entity) => ({
-  list: async (req, res) => res.json(await Model.find().sort({ createdAt: -1 }).limit(500)),
-  create: async (req, res) => {
-    const error = entity === 'party' ? validateParty(req.body) : validateMoneyRecord(req.body);
-    if (error) return res.status(400).json({ message: error });
-    const record = await Model.create(req.body);
-    await audit(req, 'create', entity, record._id, req.body);
-    res.status(201).json(record);
-  },
-  update: async (req, res) => {
-    const record = await Model.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-    if (!record) return res.status(404).json({ message: 'Accounting record not found' });
-    await audit(req, 'update', entity, record._id, req.body);
-    res.json(record);
-  },
-  remove: async (req, res) => {
-    const record = await Model.findByIdAndDelete(req.params.id);
-    if (!record) return res.status(404).json({ message: 'Accounting record not found' });
-    await audit(req, 'delete', entity, record._id, { deletedRecord: record });
-    res.status(204).end();
+export const me = (req, res) => res.json({
+  user: {
+    id: req.accountingUser._id,
+    username: req.accountingUser.username,
+    displayName: req.accountingUser.displayName,
+    role: req.accountingUser.role,
   },
 });
 
-export const transactions = listAndCreate(AccountingTransaction, 'transaction');
-export const suppliers = listAndCreate(AccountingSupplier, 'party');
-export const customers = listAndCreate(AccountingCustomer, 'party');
-export const employees = listAndCreate(AccountingEmployee, 'employee');
-export const debts = listAndCreate(AccountingDebt, 'debt');
+export const dashboard = async (req, res) => {
+  const [totals, transactionCount, openDebts, suppliers, customers, employees] = await Promise.all([
+    AccountingTransaction.aggregate([
+      { $group: { _id: '$type', total: { $sum: '$amount' } } },
+    ]),
+    AccountingTransaction.countDocuments(),
+    AccountingDebt.countDocuments({ status: 'open' }),
+    AccountingSupplier.countDocuments({ active: true }),
+    AccountingCustomer.countDocuments({ active: true }),
+    AccountingEmployee.countDocuments({ active: true }),
+  ]);
+  const income = totals.find((item) => item._id === 'income')?.total || 0;
+  const expense = totals.find((item) => item._id === 'expense')?.total || 0;
+  res.json({
+    totals: { income, expense, profit: income - expense },
+    counts: { transactions: transactionCount, openDebts, suppliers, customers, employees },
+  });
+};
+
+const listRecords = (Model) => async (req, res) => {
+  const records = await Model.find().sort({ createdAt: -1 }).limit(500).lean();
+  res.json(records);
+};
+
+const createRecord = (Model, entity, validate, shape) => async (req, res) => {
+  const body = requestBody(req.body);
+  const error = validate(body);
+  if (error) return res.status(400).json({ message: error });
+  const record = await Model.create(shape(body, req.accountingUser));
+  await audit(req.accountingUser, 'create', entity, record._id, record.toObject());
+  res.status(201).json(record);
+};
+
+const transactionFields = (body, user, typeOverride) => ({
+  type: typeOverride || body.type,
+  category: body.category.trim(),
+  description: body.description.trim(),
+  amount: Number(body.amount),
+  account: body.account,
+  direction: typeOverride === 'expense' || body.type === 'expense' ? 'out' : 'in',
+  transactionDate: body.transactionDate || new Date(),
+  counterparty: typeof body.counterparty === 'string' ? body.counterparty.trim() : '',
+  createdBy: user._id,
+});
+
+export const transactions = {
+  list: listRecords(AccountingTransaction),
+  create: createRecord(AccountingTransaction, 'transaction', validateTransaction, transactionFields),
+};
 
 export const purchases = {
-  list: async (req, res) => res.json(await AccountingTransaction.find({ type: 'expense', category: 'purchase' }).sort({ createdAt: -1 })),
-  create: async (req, res) => {
-    const error = validateMoneyRecord(req.body);
-    if (error) return res.status(400).json({ message: error });
-    const record = await AccountingTransaction.create({ ...req.body, type: 'expense', category: 'purchase', direction: 'out', account: req.body.account || 'cash' });
-    await audit(req, 'create', 'purchase', record._id, req.body);
-    res.status(201).json(record);
+  list: async (req, res) => {
+    res.json(await AccountingTransaction.find({ type: 'expense', category: 'purchase' }).sort({ createdAt: -1 }).limit(500).lean());
   },
+  create: createRecord(
+    AccountingTransaction,
+    'purchase',
+    (body) => validateTransaction({ ...body, type: 'expense', category: 'purchase' }),
+    (body, user) => transactionFields({ ...body, type: 'expense', category: 'purchase' }, user, 'expense'),
+  ),
+};
+
+const partyRecord = (body) => ({
+  name: body.name.trim(),
+  phone: typeof body.phone === 'string' ? body.phone.trim() : '',
+  email: typeof body.email === 'string' ? body.email.trim().toLowerCase() : '',
+  notes: typeof body.notes === 'string' ? body.notes.trim() : '',
+});
+const simpleRecord = (Model, entity) => ({
+  list: listRecords(Model),
+  create: createRecord(Model, entity, validateParty, partyRecord),
+});
+
+export const suppliers = simpleRecord(AccountingSupplier, 'supplier');
+export const customers = simpleRecord(AccountingCustomer, 'customer');
+export const employees = {
+  list: listRecords(AccountingEmployee),
+  create: createRecord(AccountingEmployee, 'employee', (body) => {
+    const partyError = validateParty(body);
+    if (partyError) return partyError;
+    if (body.salary != null && (!Number.isFinite(Number(body.salary)) || Number(body.salary) < 0)) {
+      return 'Salary must be a non-negative amount';
+    }
+    return null;
+  }, (body) => ({
+    ...partyRecord(body),
+    position: typeof body.position === 'string' ? body.position.trim() : '',
+    salary: Number(body.salary) || 0,
+  })),
+};
+export const debts = {
+  list: listRecords(AccountingDebt),
+  create: createRecord(AccountingDebt, 'debt', validateDebt, (body) => ({
+    name: body.name.trim(),
+    direction: body.direction,
+    amount: Number(body.amount),
+    dueDate: body.dueDate || null,
+    notes: typeof body.notes === 'string' ? body.notes.trim() : '',
+  })),
 };
 
 export const cashSafe = {
   accounts: async (req, res) => {
-    const [cash, safe] = await Promise.all([
-      AccountingAccount.find({ type: 'cash' }),
-      AccountingAccount.find({ type: 'safe' }),
+    const [accounts, records] = await Promise.all([
+      AccountingAccount.find({ type: { $in: ['cash', 'safe'] } }).lean(),
+      AccountingTransaction.aggregate([
+      { $match: { account: { $in: ['cash', 'safe'] } } },
+      { $group: { _id: { account: '$account', direction: '$direction' }, total: { $sum: '$amount' } } },
+      ]),
     ]);
-    res.json({ cash, safe });
+    const balance = (account) => (accounts.find((item) => item.type === account)?.openingBalance || 0) + records
+      .filter((record) => record._id.account === account)
+      .reduce((total, record) => total + (record._id.direction === 'in' ? record.total : -record.total), 0);
+    res.json({ cash: balance('cash'), safe: balance('safe'), accounts });
   },
   record: async (req, res) => {
-    const error = validateMoneyRecord(req.body);
+    const body = { ...requestBody(req.body), type: 'income', category: 'cash_management' };
+    if (!['in', 'out'].includes(body.direction)) {
+      return res.status(400).json({ message: 'Direction must be in or out' });
+    }
+    const error = validateTransaction({ ...body, type: body.direction === 'in' ? 'income' : 'expense' });
     if (error) return res.status(400).json({ message: error });
-    if (!['cash', 'safe'].includes(req.body.account)) return res.status(400).json({ message: 'Account must be cash or safe' });
     const record = await AccountingTransaction.create({
-      type: req.body.type || 'adjustment', category: req.body.category || 'cash_management',
-      description: req.body.description || '', amount: req.body.amount, account: req.body.account,
-      direction: req.body.direction || 'in', createdBy: req.accountingUser._id,
+      ...transactionFields({ ...body, type: body.direction === 'in' ? 'income' : 'expense' }, req.accountingUser),
+      direction: body.direction,
     });
-    await audit(req, 'create', `${req.body.account}_movement`, record._id, req.body);
+    await audit(req.accountingUser, 'create', 'cash_movement', record._id, record.toObject());
     res.status(201).json(record);
   },
 };
 
-export const dashboard = async (req, res) => {
-  const [income, expense, transactions, debts, suppliers, customers, employees] = await Promise.all([
-    AccountingTransaction.aggregate([{ $match: { type: 'income' } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
-    AccountingTransaction.aggregate([{ $match: { type: 'expense' } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
-    AccountingTransaction.countDocuments(), AccountingDebt.countDocuments({ status: { $ne: 'paid' } }),
-    AccountingSupplier.countDocuments(), AccountingCustomer.countDocuments(), AccountingEmployee.countDocuments({ active: true }),
+export const accounts = async (req, res) => {
+  const [accountsList, totals] = await Promise.all([
+    AccountingAccount.find().sort({ type: 1 }).lean(),
+    AccountingTransaction.aggregate([
+      { $group: { _id: { account: '$account', direction: '$direction' }, total: { $sum: '$amount' } } },
+    ]),
   ]);
-  res.json({
-    totals: { income: income[0]?.total || 0, expense: expense[0]?.total || 0, profit: (income[0]?.total || 0) - (expense[0]?.total || 0) },
-    counts: { transactions, openDebts: debts, suppliers, customers, employees },
-  });
+  res.json(accountsList.map((account) => ({
+    ...account,
+    balance: account.openingBalance + totals
+      .filter((row) => row._id.account === account.type)
+      .reduce((total, row) => total + (row._id.direction === 'in' ? row.total : -row.total), 0),
+  })));
 };
 
 export const reports = async (req, res) => {
-  const byType = await AccountingTransaction.aggregate([{ $group: { _id: { type: '$type', account: '$account' }, total: { $sum: '$amount' }, count: { $sum: 1 } } }, { $sort: { '_id.type': 1 } }]);
+  const byType = await AccountingTransaction.aggregate([
+    { $group: { _id: { type: '$type', account: '$account' }, total: { $sum: '$amount' }, count: { $sum: 1 } } },
+    { $sort: { '_id.type': 1, '_id.account': 1 } },
+  ]);
   res.json({ generatedAt: new Date().toISOString(), byType });
 };
 
-export const dailyClosing = {
-  list: async (req, res) => res.json(await AccountingDailyClosing.find().sort({ date: -1 }).limit(100)),
-  create: async (req, res) => {
-    const record = await AccountingDailyClosing.create({ ...req.body, createdBy: req.accountingUser._id });
-    await audit(req, 'create', 'daily_closing', record._id, req.body);
-    res.status(201).json(record);
-  },
+export const dailyClosings = {
+  list: listRecords(AccountingDailyClosing),
+  create: createRecord(AccountingDailyClosing, 'daily_closing', (body) => {
+    if (!body.date || Number.isNaN(Date.parse(body.date))) return 'A valid closing date is required';
+    if (![body.cashCounted, body.safeCounted].every((value) => Number.isFinite(Number(value)) && Number(value) >= 0)) {
+      return 'Cash and safe counts must be non-negative amounts';
+    }
+    return null;
+  }, (body, user) => ({
+    date: body.date,
+    cashCounted: Number(body.cashCounted),
+    safeCounted: Number(body.safeCounted),
+    notes: typeof body.notes === 'string' ? body.notes.trim() : '',
+    createdBy: user._id,
+  })),
 };
 
 export const withdrawals = {
-  list: async (req, res) => res.json(await AccountingOwnerWithdrawal.find().sort({ createdAt: -1 })),
-  create: async (req, res) => {
-    const error = validateMoneyRecord(req.body); if (error) return res.status(400).json({ message: error });
-    const record = await AccountingOwnerWithdrawal.create({ ...req.body, createdBy: req.accountingUser._id });
-    await audit(req, 'create', 'owner_withdrawal', record._id, req.body);
-    res.status(201).json(record);
-  },
+  list: listRecords(AccountingOwnerWithdrawal),
+  create: createRecord(AccountingOwnerWithdrawal, 'owner_withdrawal', (body) => (
+    Number.isFinite(Number(body.amount)) && Number(body.amount) > 0 && typeof body.description === 'string' && body.description.trim()
+      ? null
+      : 'A description and positive amount are required'
+  ), (body, user) => ({
+    amount: Number(body.amount),
+    description: body.description.trim(),
+    transactionDate: body.transactionDate || new Date(),
+    createdBy: user._id,
+  })),
 };
 
-export const auditLogs = async (req, res) => res.json(await AccountingAuditLog.find().sort({ createdAt: -1 }).limit(200));
+export const landlordTransactions = {
+  list: listRecords(AccountingLandlordTransaction),
+  create: createRecord(AccountingLandlordTransaction, 'landlord_transaction', (body) => {
+    if (!['in', 'out'].includes(body.direction)) return 'Direction must be in or out';
+    if (!Number.isFinite(Number(body.amount)) || Number(body.amount) <= 0) return 'Amount must be greater than zero';
+    if (typeof body.description !== 'string' || !body.description.trim()) return 'Description is required';
+    return null;
+  }, (body, user) => ({
+    amount: Number(body.amount),
+    direction: body.direction,
+    description: body.description.trim(),
+    transactionDate: body.transactionDate || new Date(),
+    createdBy: user._id,
+  })),
+};
+
+export const inventoryValuations = {
+  list: listRecords(AccountingInventoryValuation),
+  create: createRecord(AccountingInventoryValuation, 'inventory_valuation', (body) => {
+    if (typeof body.description !== 'string' || !body.description.trim()) return 'Description is required';
+    if (![body.quantity, body.unitValue].every((value) => Number.isFinite(Number(value)) && Number(value) >= 0)) {
+      return 'Quantity and unit value must be non-negative';
+    }
+    return null;
+  }, (body) => ({
+    description: body.description.trim(),
+    quantity: Number(body.quantity),
+    unitValue: Number(body.unitValue),
+    valuationDate: body.valuationDate || new Date(),
+    notes: typeof body.notes === 'string' ? body.notes.trim() : '',
+  })),
+};
+
+export const auditLogs = async (req, res) => {
+  res.json(await AccountingAuditLog.find().sort({ createdAt: -1 }).limit(200).lean());
+};

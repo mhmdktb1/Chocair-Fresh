@@ -38,7 +38,11 @@ process.on('unhandledRejection', (err) => {
 
 if (process.env.NODE_ENV !== 'test') {
   connectDB();
-  connectAccountingDB();
+  if (process.env.ACCOUNTING_MONGO_URI) {
+    connectAccountingDB().catch((error) => {
+      console.error(`Accounting database connection failed: ${error.message}`);
+    });
+  }
 }
 
 const app = express();
@@ -116,6 +120,16 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+const accountingAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: {
+    message: 'Too many accounting login attempts from this IP, please try again in 15 minutes.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Rate Limiting for Order Placement
 const orderLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -139,6 +153,7 @@ const uploadLimiter = rateLimit({
 });
 
 app.use('/api/users/auth', authLimiter);
+app.use('/api/accounting/auth/login', accountingAuthLimiter);
 // Only throttle order *placement*. Applying this to every /api/orders request made the
 // admin dashboard's 8s order polling hit 429 after ~7 minutes, so orders stopped loading.
 app.post('/api/orders', orderLimiter);

@@ -31,6 +31,17 @@ function ScrollToTop() {
   return null;
 }
 
+function GlobalStoreOverlays() {
+  const { pathname } = useLocation();
+  if (pathname.startsWith('/admin/accounts')) return null;
+  return (
+    <>
+      <FloatingContact />
+      <BottomNav />
+    </>
+  );
+}
+
 // Storefront entry pages (Home, Shop) ship in the main bundle; everything else is split
 // so shoppers don't download the admin dashboard, maps and Firebase up front.
 const CHUNK_RELOAD_KEY = 'cf_chunk_reload';
@@ -62,6 +73,7 @@ const Checkout = lazy(withReload(importCheckout));
 const Login = lazy(withReload(() => import('./pages/Login')));
 const Profile = lazy(withReload(() => import('./pages/Profile')));
 const AdminDashboard = lazy(withReload(() => import('./pages/admin/AdminDashboard')));
+const AccountingApp = lazy(withReload(() => import('./modules/accounting/pages/AccountingApp')));
 const About = lazy(withReload(() => import('./pages/About')));
 const Contact = lazy(withReload(() => import('./pages/Contact')));
 const NotFound = lazy(withReload(() => import('./pages/NotFound')));
@@ -89,51 +101,53 @@ const usePrefetchRoutes = () => {
   }, []);
 };
 
-function App() {
+function StorefrontRoutes() {
   usePrefetchRoutes();
+  return (
+    <AuthProvider>
+      <AdminProvider>
+        <CMSProvider>
+          <CartProvider>
+            <FavoritesProvider>
+              <Suspense fallback={<Loading />}>
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/shop/:categorySlug?" element={<Shop />} />
+                  <Route path="/category/:categorySlug" element={<Shop />} />
+                  <Route path="/product/:id" element={<ProductDetails />} />
+                  <Route path="/about" element={<About />} />
+                  <Route path="/contact" element={<Contact />} />
+                  <Route path="/cart" element={<PrivatePage title="Your Cart"><Cart /></PrivatePage>} />
+                  <Route path="/checkout" element={<PrivatePage title="Checkout"><Checkout /></PrivatePage>} />
+                  <Route path="/login" element={<PrivatePage title="Sign In"><Login /></PrivatePage>} />
+                  <Route path="/profile" element={<PrivatePage title="My Account"><Profile /></PrivatePage>} />
+                  <Route path="/loading" element={<PrivatePage title="Loading"><Loading /></PrivatePage>} />
+                  <Route path="/admin/*" element={<PrivatePage title="Admin"><AdminDashboard /></PrivatePage>} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </Suspense>
+              <GlobalStoreOverlays />
+            </FavoritesProvider>
+          </CartProvider>
+        </CMSProvider>
+      </AdminProvider>
+    </AuthProvider>
+  );
+}
 
+function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <AdminProvider>
-          <CMSProvider>
-            <CartProvider>
-              <FavoritesProvider>
-                <Router>
-                  <ScrollToTop />
-                  <ToastContainer position="top-right" autoClose={3000} />
-                  <Suspense fallback={<Loading />}>
-                    <Routes>
-                      <Route path="/" element={<Home />} />
-                      <Route path="/shop/:categorySlug?" element={<Shop />} />
-                      <Route path="/category/:categorySlug" element={<Shop />} />
-                      <Route path="/product/:id" element={<ProductDetails />} />
-                      <Route path="/about" element={<About />} />
-                      <Route path="/contact" element={<Contact />} />
-                      <Route path="/cart" element={<PrivatePage title="Your Cart"><Cart /></PrivatePage>} />
-                      <Route path="/checkout" element={<PrivatePage title="Checkout"><Checkout /></PrivatePage>} />
-                      <Route path="/login" element={<PrivatePage title="Sign In"><Login /></PrivatePage>} />
-                      <Route path="/profile" element={<PrivatePage title="My Account"><Profile /></PrivatePage>} />
-                      <Route path="/loading" element={<PrivatePage title="Loading"><Loading /></PrivatePage>} />
-                      
-                      {/* Admin Routes */}
-                      <Route path="/admin/*" element={<PrivatePage title="Admin"><AdminDashboard /></PrivatePage>} />
-
-                      <Route path="*" element={<NotFound />} />
-                    </Routes>
-                  </Suspense>
-                  
-                  {/* Floating Modern Contact Us Widget */}
-                  <FloatingContact />
-
-                  {/* Global Mobile Bottom Navigation Dock */}
-                  <BottomNav />
-                </Router>
-              </FavoritesProvider>
-            </CartProvider>
-          </CMSProvider>
-        </AdminProvider>
-      </AuthProvider>
+      <Router>
+        <ScrollToTop />
+        <ToastContainer position="top-right" autoClose={3000} />
+        <Suspense fallback={<Loading />}>
+          <Routes>
+            <Route path="/admin/accounts/*" element={<PrivatePage title="Accounting"><AccountingApp /></PrivatePage>} />
+            <Route path="*" element={<StorefrontRoutes />} />
+          </Routes>
+        </Suspense>
+      </Router>
     </ThemeProvider>
   );
 }

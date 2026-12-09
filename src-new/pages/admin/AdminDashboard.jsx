@@ -20,7 +20,7 @@ import {
   Play,
   CheckCircle2,
   AlertCircle,
-  Calculator
+  Calculator,
 } from 'lucide-react';
 import './AdminDashboard.css';
 import AdminOverview from './AdminOverview';
@@ -30,7 +30,6 @@ import AdminUsers from './AdminUsers';
 import AdminCategories from './AdminCategories';
 import AdminComments from './AdminComments';
 import HomeEditor from '../../components/admin/HomeEditor';
-import AccountingApp from '../../modules/accounting/pages/AccountingApp';
 import Loading from '../../components/common/Loading';
 import { useAuth } from '../../context/AuthContext';
 import { useAdmin } from '../../context/AdminContext';
@@ -62,16 +61,12 @@ const AdminDashboard = () => {
 
   // Allow URL hash or search param to set initial tab if provided
   useEffect(() => {
-    if (location.pathname === '/admin/accounts') {
-      setActiveTab('accounts');
-      return;
-    }
     const params = new URLSearchParams(location.search);
     const tabParam = params.get('tab');
     if (tabParam && ['orders', 'products', 'categories', 'users', 'analytics', 'comments', 'homepage'].includes(tabParam)) {
       setActiveTab(tabParam);
     }
-  }, [location.pathname, location.search]);
+  }, [location.search]);
 
   // Close notification popover when clicked outside
   useEffect(() => {
@@ -158,7 +153,7 @@ const AdminDashboard = () => {
     {
       id: "accounts",
       label: "الحسابات",
-      icon: Calculator
+      icon: Calculator,
     },
   ];
 
@@ -171,7 +166,6 @@ const AdminDashboard = () => {
       case "analytics": return <AdminOverview />;
       case "comments": return <AdminComments />;
       case "homepage": return <HomeEditor />;
-      case "accounts": return <AccountingApp />;
       default: return <AdminOrders />;
     }
   };
@@ -460,7 +454,13 @@ const AdminDashboard = () => {
                   <button
                     key={tab.id}
                     className={`mobile-tab-btn ${isActive ? 'active' : ''}`}
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => {
+                      if (tab.id === 'accounts') {
+                        navigate('/admin/accounts');
+                      } else {
+                        setActiveTab(tab.id);
+                      }
+                    }}
                   >
                     <Icon size={15} className="mobile-tab-icon" />
                     <span className="mobile-tab-text">{tab.label}</span>

@@ -1,145 +1,420 @@
-import React, { useEffect, useState } from 'react';
-import { Calculator, LayoutDashboard, ArrowLeftRight, ShoppingCart, Users, BriefcaseBusiness, Scale, Wallet, FileBarChart, Menu, X } from 'lucide-react';
-import { accountingApi } from '../services/accountingApi';
+import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  Banknote,
+  Calculator,
+  CircleDollarSign,
+  ClipboardList,
+  FileChartColumn,
+  LogOut,
+  Menu,
+  ReceiptText,
+  Shield,
+  Store,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import accountingApi, {
+  accountingErrorMessage,
+  clearAccountingSession,
+  hasAccountingSession,
+  saveAccountingSession,
+} from '../services/accountingApi';
 import './AccountingApp.css';
 
-const nav = [
-  { id: 'dashboard', label: 'لوحة الحسابات', icon: LayoutDashboard },
-  { id: 'transactions', label: 'المعاملات', icon: ArrowLeftRight },
-  { id: 'purchases', label: 'المشتريات', icon: ShoppingCart },
+const pages = [
+  { id: 'dashboard', label: 'الرئيسية', icon: Calculator },
+  { id: 'accounts', label: 'الحسابات', icon: Wallet },
+  { id: 'transactions', label: 'الحركات المالية', icon: ReceiptText },
+  { id: 'purchases', label: 'المشتريات', icon: Store },
   { id: 'suppliers', label: 'الموردون', icon: Users },
   { id: 'customers', label: 'العملاء', icon: Users },
-  { id: 'employees', label: 'الموظفون', icon: BriefcaseBusiness },
-  { id: 'debts', label: 'الديون', icon: Scale },
-  { id: 'cash', label: 'الصندوق والخزنة', icon: Wallet },
-  { id: 'reports', label: 'التقارير', icon: FileBarChart },
+  { id: 'employees', label: 'الموظفون', icon: Users },
+  { id: 'debts', label: 'الديون', icon: ClipboardList },
+  { id: 'cash', label: 'الصندوق', icon: Banknote },
+  { id: 'safe', label: 'الخزنة', icon: Shield },
+  { id: 'daily-closings', label: 'الإقفال اليومي', icon: ClipboardList },
+  { id: 'owner-withdrawals', label: 'سحوبات المالك', icon: Banknote },
+  { id: 'landlord-transactions', label: 'حساب المالك', icon: Store },
+  { id: 'inventory-valuations', label: 'تقييم المخزون', icon: ClipboardList },
+  { id: 'reports', label: 'التقارير', icon: FileChartColumn },
 ];
 
-const AccountingApp = () => {
-  const [token, setToken] = useState(() => localStorage.getItem('chocair_accounting_token'));
-  const [user, setUser] = useState(null);
-  const [active, setActive] = useState('dashboard');
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [sessionError, setSessionError] = useState('');
-  const [dashboard, setDashboard] = useState(null);
+const endpointForPage = (page) => page === 'dashboard' ? '/dashboard' : `/${page}`;
+const money = (value) => `${Number(value || 0).toLocaleString('ar-LB')} ل.ل`;
+const dateLabel = (value) => value ? new Date(value).toLocaleDateString('ar-LB') : '—';
 
-  useEffect(() => {
-    if (!token) return;
-    accountingApi.get('/me').then(({ data }) => setUser(data.user)).catch(() => {
-      localStorage.removeItem('chocair_accounting_token');
-      setToken(null);
-    });
-  }, [token]);
+function AccountingLogin({ onLogin }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (token) return;
-    const adminToken = localStorage.getItem('token');
-    if (!adminToken) {
-      setSessionError('يجب تسجيل الدخول كمسؤول في لوحة المتجر أولاً');
-      return;
+  const submit = async (event) => {
+    event.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      const { data } = await accountingApi.post('/auth/login', { username, password });
+      saveAccountingSession(data.token, data.user);
+      onLogin(data.user);
+    } catch (requestError) {
+      setError(accountingErrorMessage(requestError));
+    } finally {
+      setSubmitting(false);
     }
-
-    accountingApi.post('/auth/admin-session', {}, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    }).then(({ data }) => {
-      localStorage.setItem('chocair_accounting_token', data.token);
-      setUser(data.user);
-      setToken(data.token);
-      setSessionError('');
-    }).catch((error) => {
-      setSessionError(error.response?.data?.message || 'تعذر فتح الحسابات للمسؤول');
-    });
-  }, [token]);
-
-  useEffect(() => {
-    if (!token) return;
-    if (active === 'dashboard') accountingApi.get('/dashboard').then(({ data }) => setDashboard(data)).catch(() => setDashboard(null));
-  }, [active, token]);
-
-  if (!token) return (
-    <div className="accounting-login-wrap" dir="rtl">
-      <div className="accounting-login-card">
-        <div className="accounting-login-icon"><Calculator size={30} /></div>
-        <h2>الحسابات</h2>
-        {sessionError ? <div className="accounting-login-error">{sessionError}</div> : <p>جاري فتح التطبيق المالي للمسؤول...</p>}
-      </div>
-    </div>
-  );
-
-  const activeItem = nav.find((item) => item.id === active) || nav[0];
+  };
 
   return (
-    <div className="accounting-app" dir="rtl">
-      {mobileOpen && <div className="accounting-backdrop" onClick={() => setMobileOpen(false)} />}
-      <aside className={`accounting-sidebar ${mobileOpen ? 'open' : ''}`}>
-        <div className="accounting-brand"><div className="accounting-brand-icon"><Calculator size={21} /></div><div><strong>الحسابات</strong><span>التطبيق المالي المستقل</span></div><button className="accounting-close" onClick={() => setMobileOpen(false)}><X size={18} /></button></div>
-        <nav>{nav.map((item) => { const Icon = item.icon; return <button key={item.id} className={active === item.id ? 'active' : ''} onClick={() => { setActive(item.id); setMobileOpen(false); }}><Icon size={18} /><span>{item.label}</span></button>; })}</nav>
+    <main className="accounting-login-page" dir="rtl">
+      <form className="accounting-login-card" onSubmit={submit}>
+        <div className="accounting-login-mark"><Calculator size={27} /></div>
+        <span className="accounting-eyebrow">CHOCAIR FRESH</span>
+        <h1>نظام الحسابات</h1>
+        <p>سجّل الدخول بحسابك المالي المستقل</p>
+        <label>
+          اسم المستخدم
+          <input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required />
+        </label>
+        <label>
+          كلمة المرور
+          <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+        </label>
+        {error && <div className="accounting-error" role="alert">{error}</div>}
+        <button className="accounting-primary-btn" type="submit" disabled={submitting}>
+          {submitting ? 'جارٍ التحقق...' : 'دخول'}
+        </button>
+        <small>هذا الدخول مستقل عن حساب إدارة المتجر.</small>
+      </form>
+    </main>
+  );
+}
+
+function RecordForm({ page, onSaved }) {
+  const [form, setForm] = useState({
+    type: page === 'purchases' ? 'expense' : 'income',
+    category: page === 'purchases' ? 'purchase' : '',
+    description: '',
+    amount: '',
+    account: page === 'safe' ? 'safe' : 'cash',
+    direction: 'in',
+    name: '',
+    phone: '',
+    notes: '',
+    position: '',
+    salary: '',
+    dueDate: '',
+    date: new Date().toISOString().slice(0, 10),
+    cashCounted: '',
+    safeCounted: '',
+    quantity: '',
+    unitValue: '',
+  });
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const isFinancialRecord = ['transactions', 'purchases', 'cash', 'safe'].includes(page);
+  const isPartyRecord = ['suppliers', 'customers', 'employees'].includes(page);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      let payload;
+      if (page === 'daily-closings') {
+        await accountingApi.post('/daily-closings', {
+          date: form.date,
+          cashCounted: form.cashCounted,
+          safeCounted: form.safeCounted,
+          notes: form.notes,
+        });
+      } else if (page === 'owner-withdrawals') {
+        await accountingApi.post('/owner-withdrawals', {
+          description: form.description,
+          amount: form.amount,
+        });
+      } else if (page === 'landlord-transactions') {
+        await accountingApi.post('/landlord-transactions', {
+          direction: form.direction,
+          description: form.description,
+          amount: form.amount,
+        });
+      } else if (page === 'inventory-valuations') {
+        await accountingApi.post('/inventory-valuations', {
+          description: form.description,
+          quantity: form.quantity,
+          unitValue: form.unitValue,
+          notes: form.notes,
+        });
+      } else if (isFinancialRecord) {
+        payload = {
+          ...form,
+          type: page === 'purchases' ? 'expense' : form.type,
+          category: page === 'purchases' ? 'purchase' : (page === 'cash' || page === 'safe' ? 'cash_management' : form.category),
+          account: page === 'cash' ? 'cash' : page === 'safe' ? 'safe' : form.account,
+          description: form.description || form.category || 'حركة مالية',
+          ...(page === 'cash' || page === 'safe' ? { direction: form.direction } : {}),
+        };
+        if (page === 'cash' || page === 'safe') await accountingApi.post(`/${page}`, payload);
+        else await accountingApi.post(`/${page}`, payload);
+      } else if (isPartyRecord) {
+        await accountingApi.post(`/${page}`, form);
+      } else {
+        await accountingApi.post('/debts', {
+          name: form.name,
+          direction: form.direction === 'in' ? 'owed_to_us' : 'we_owe',
+          amount: form.amount,
+          dueDate: form.dueDate || undefined,
+          notes: form.notes,
+        });
+      }
+      setForm((current) => ({
+        ...current,
+        name: '',
+        phone: '',
+        description: '',
+        amount: '',
+        notes: '',
+        salary: '',
+        cashCounted: '',
+        safeCounted: '',
+        quantity: '',
+        unitValue: '',
+      }));
+      await onSaved();
+    } catch (requestError) {
+      setError(accountingErrorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className="accounting-record-form" onSubmit={submit}>
+      <h2>{['transactions', 'purchases', 'cash', 'safe'].includes(page) ? 'إضافة حركة جديدة' : 'إضافة سجل جديد'}</h2>
+      {isFinancialRecord ? (
+        <>
+          {page === 'transactions' && (
+            <label>نوع الحركة<select value={form.type} onChange={update('type')}><option value="income">إيراد</option><option value="expense">مصروف</option></select></label>
+          )}
+          {(page === 'transactions' || page === 'purchases') && <label>التصنيف<input value={form.category} onChange={update('category')} required={page === 'transactions'} /></label>}
+          <label>البيان<input value={form.description} onChange={update('description')} /></label>
+          <label>المبلغ<input type="number" min="0.01" step="0.01" value={form.amount} onChange={update('amount')} required /></label>
+          {(page === 'transactions' || page === 'purchases') && (
+            <label>الحساب<select value={form.account} onChange={update('account')}><option value="cash">الصندوق</option><option value="safe">الخزنة</option><option value="bank">المصرف</option></select></label>
+          )}
+          {(page === 'cash' || page === 'safe') && (
+            <label>الاتجاه<select value={form.direction} onChange={update('direction')}><option value="in">إيداع / قبض</option><option value="out">سحب / دفع</option></select></label>
+          )}
+        </>
+      ) : isPartyRecord ? (
+        <>
+          <label>الاسم<input value={form.name} onChange={update('name')} required /></label>
+          <label>الهاتف<input value={form.phone} onChange={update('phone')} /></label>
+          {page === 'employees' && <><label>الوظيفة<input value={form.position} onChange={update('position')} /></label><label>الراتب<input type="number" min="0" value={form.salary} onChange={update('salary')} /></label></>}
+          <label>ملاحظات<textarea value={form.notes} onChange={update('notes')} rows="2" /></label>
+        </>
+      ) : page === 'daily-closings' ? (
+        <>
+          <label>التاريخ<input type="date" value={form.date} onChange={update('date')} required /></label>
+          <label>النقد في الصندوق<input type="number" min="0" step="0.01" value={form.cashCounted} onChange={update('cashCounted')} required /></label>
+          <label>النقد في الخزنة<input type="number" min="0" step="0.01" value={form.safeCounted} onChange={update('safeCounted')} required /></label>
+          <label>ملاحظات<textarea value={form.notes} onChange={update('notes')} rows="2" /></label>
+        </>
+      ) : page === 'inventory-valuations' ? (
+        <>
+          <label>وصف المخزون<input value={form.description} onChange={update('description')} required /></label>
+          <label>الكمية<input type="number" min="0" step="0.01" value={form.quantity} onChange={update('quantity')} required /></label>
+          <label>قيمة الوحدة<input type="number" min="0" step="0.01" value={form.unitValue} onChange={update('unitValue')} required /></label>
+          <label>ملاحظات<textarea value={form.notes} onChange={update('notes')} rows="2" /></label>
+        </>
+      ) : ['owner-withdrawals', 'landlord-transactions'].includes(page) ? (
+        <>
+          {page === 'landlord-transactions' && <label>الاتجاه<select value={form.direction} onChange={update('direction')}><option value="in">إيراد / قبض</option><option value="out">مصروف / دفع</option></select></label>}
+          <label>البيان<input value={form.description} onChange={update('description')} required /></label>
+          <label>المبلغ<input type="number" min="0.01" step="0.01" value={form.amount} onChange={update('amount')} required /></label>
+        </>
+      ) : (
+        <>
+          <label>الاسم / الجهة<input value={form.name} onChange={update('name')} required /></label>
+          <label>اتجاه الدين<select value={form.direction} onChange={update('direction')}><option value="in">مستحق لنا</option><option value="out">مستحق علينا</option></select></label>
+          <label>المبلغ<input type="number" min="0.01" step="0.01" value={form.amount} onChange={update('amount')} required /></label>
+          <label>تاريخ الاستحقاق<input type="date" value={form.dueDate} onChange={update('dueDate')} /></label>
+          <label>ملاحظات<textarea value={form.notes} onChange={update('notes')} rows="2" /></label>
+        </>
+      )}
+      {error && <div className="accounting-error" role="alert">{error}</div>}
+      <button className="accounting-primary-btn" disabled={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ السجل'}</button>
+    </form>
+  );
+}
+
+function RecordsTable({ page, data }) {
+  if (!Array.isArray(data) || data.length === 0) return <div className="accounting-empty">لا توجد سجلات بعد.</div>;
+  const records = data.slice(0, 100);
+  return (
+    <div className="accounting-table-wrap">
+      <table className="accounting-table">
+        <thead><tr><th>التاريخ</th><th>البيان</th><th>التصنيف</th><th>المبلغ</th><th>الحساب / الحالة</th></tr></thead>
+        <tbody>
+          {records.map((record) => (
+            <tr key={record._id}>
+              <td>{dateLabel(record.transactionDate || record.createdAt || record.date)}</td>
+              <td>{record.description || record.name || record.category || '—'}</td>
+              <td>{record.category || record.position || record.direction || (record.quantity != null ? `كمية ${record.quantity}` : '—')}</td>
+              <td>{record.amount != null ? money(record.amount) : record.balance != null ? money(record.balance) : record.salary != null ? money(record.salary) : record.quantity != null ? money(record.quantity * record.unitValue) : '—'}</td>
+              <td>{record.account || record.status || (page === 'reports' ? record.count : record.type || '—')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DashboardCards({ data }) {
+  const cards = [
+    { label: 'إجمالي الإيرادات', value: data?.totals?.income, icon: CircleDollarSign },
+    { label: 'إجمالي المصروفات', value: data?.totals?.expense, icon: Wallet },
+    { label: 'صافي الحركة', value: data?.totals?.profit, icon: Calculator },
+    { label: 'حركات مسجلة', value: data?.counts?.transactions ?? 0, icon: ReceiptText, numeric: true },
+  ];
+  return (
+    <div className="accounting-stat-grid">
+      {cards.map(({ label, value, icon: Icon, numeric }) => (
+        <article className="accounting-stat-card" key={label}>
+          <span className="accounting-stat-icon">{createElement(Icon, { size: 20 })}</span>
+          <span>{label}</span>
+          <strong>{numeric ? Number(value || 0).toLocaleString('ar-LB') : money(value)}</strong>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export default function AccountingApp() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [user, setUser] = useState(() => {
+    if (!hasAccountingSession()) return null;
+    try {
+      return JSON.parse(sessionStorage.getItem('chocair_accounting_user') || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const [pageData, setPageData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const page = useMemo(() => {
+    const slug = location.pathname.split('/').filter(Boolean).at(-1);
+    return pages.some((item) => item.id === slug) ? slug : 'dashboard';
+  }, [location.pathname]);
+
+  const loadPage = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await accountingApi.get(endpointForPage(page));
+      setPageData(data);
+    } catch (requestError) {
+      if (requestError.response?.status === 401) {
+        clearAccountingSession();
+        setUser(null);
+      } else {
+        setError(accountingErrorMessage(requestError));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [page]);
+
+  useEffect(() => {
+    if (user) loadPage();
+  }, [loadPage, user]);
+
+  const logout = () => {
+    clearAccountingSession();
+    setUser(null);
+    navigate('/admin/accounts', { replace: true });
+  };
+
+  if (!user) return <AccountingLogin onLogin={setUser} />;
+
+  const activePage = pages.find((item) => item.id === page) || pages[0];
+  const navigatePage = (id) => {
+    navigate(`/admin/accounts/${id}`);
+    setSidebarOpen(false);
+  };
+
+  return (
+    <div className="accounting-layout" dir="rtl">
+      {sidebarOpen && <button className="accounting-backdrop" onClick={() => setSidebarOpen(false)} aria-label="إغلاق القائمة" />}
+      <aside className={`accounting-sidebar ${sidebarOpen ? 'is-open' : ''}`}>
+        <div className="accounting-brand">
+          <span className="accounting-brand-icon"><Calculator size={21} /></span>
+          <div><strong>Chocair Fresh</strong><small>الحسابات المستقلة</small></div>
+          <button className="accounting-close-menu" onClick={() => setSidebarOpen(false)} aria-label="إغلاق القائمة"><X size={20} /></button>
+        </div>
+        <nav className="accounting-nav" aria-label="التنقل في الحسابات">
+          <span className="accounting-nav-caption">الإدارة المالية</span>
+          {pages.map(({ id, label, icon: Icon }) => (
+            <button key={id} className={`accounting-nav-item ${page === id ? 'active' : ''}`} onClick={() => navigatePage(id)}>
+              {createElement(Icon, { size: 18 })}<span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="accounting-user">
+          <div className="accounting-user-avatar">{user.displayName?.slice(0, 1) || 'م'}</div>
+          <div className="accounting-user-name"><strong>{user.displayName || user.username}</strong><small>مستخدم حسابات</small></div>
+          <button onClick={logout} title="تسجيل الخروج" aria-label="تسجيل الخروج"><LogOut size={18} /></button>
+        </div>
       </aside>
+
       <main className="accounting-main">
-        <header className="accounting-header"><button className="accounting-menu" onClick={() => setMobileOpen(true)}><Menu size={20} /></button><div><span>الحسابات المالية</span><h1>{activeItem.label}</h1></div><div className="accounting-user"><div>{user?.displayName?.charAt(0) || 'ح'}</div><span>{user?.displayName || 'مستخدم'}</span></div></header>
-        <AccountingPage active={active} dashboard={dashboard} />
+        <header className="accounting-header">
+          <button className="accounting-menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="فتح القائمة"><Menu size={21} /></button>
+          <div><span className="accounting-eyebrow">نظام مالي منفصل</span><h1>{activePage.label}</h1></div>
+          <div className="accounting-header-user">{user.displayName || user.username}</div>
+        </header>
+        <section className="accounting-content">
+          {error && <div className="accounting-error accounting-page-error" role="alert">{error}</div>}
+          {loading && <div className="accounting-loading">جارٍ تحميل البيانات...</div>}
+          {!loading && page === 'dashboard' && (
+            <>
+              <p className="accounting-welcome">مرحباً {user.displayName || user.username}، هذه بياناتك المالية المُدخلة يدوياً.</p>
+              <DashboardCards data={pageData} />
+              <div className="accounting-info-note"><Shield size={18} /> بيانات هذا النظام مستقلة ولا تتم مزامنتها مع طلبات المتجر.</div>
+            </>
+          )}
+          {!loading && page !== 'dashboard' && (
+            <div className="accounting-workspace">
+              {!['reports', 'accounts'].includes(page) && <RecordForm page={page} onSaved={loadPage} />}
+              <div className="accounting-records-panel">
+                <h2>{page === 'reports' ? 'ملخص الحركات' : `السجلات - ${activePage.label}`}</h2>
+                {page === 'cash' || page === 'safe' ? (
+                  <div className="accounting-balance-card"><span>الرصيد الحالي</span><strong>{money(pageData?.[page])}</strong></div>
+                ) : page === 'reports' ? (
+                  <RecordsTable page={page} data={pageData?.byType?.map((row, index) => ({
+                    _id: `${row._id.type}-${row._id.account}-${index}`,
+                    category: row._id.type,
+                    description: row._id.account,
+                    amount: row.total,
+                    count: row.count,
+                  }))} />
+                ) : (
+                  <RecordsTable page={page} data={pageData} />
+                )}
+              </div>
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );
-};
-
-const AccountingPage = ({ active, dashboard }) => {
-  const [records, setRecords] = useState([]);
-  const [recordLoading, setRecordLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [form, setForm] = useState({});
-
-  useEffect(() => {
-    if (active === 'dashboard') return;
-    if (!['transactions', 'purchases', 'suppliers', 'customers', 'employees', 'debts', 'cash', 'reports'].includes(active)) return;
-    setRecordLoading(true); setError('');
-    const path = active === 'cash' ? '/cash' : `/${active}`;
-    accountingApi.get(path).then(({ data }) => setRecords(Array.isArray(data) ? data : [])).catch((err) => setError(err.response?.data?.message || 'تعذر تحميل البيانات')).finally(() => setRecordLoading(false));
-  }, [active]);
-
-  if (active === 'dashboard') {
-    const totals = dashboard?.totals || {};
-    const counts = dashboard?.counts || {};
-    return <section className="accounting-content"><div className="accounting-kpis"><Kpi label="الإيرادات" value={totals.income} tone="green" /><Kpi label="المصروفات" value={totals.expense} tone="orange" /><Kpi label="صافي الربح" value={totals.profit} tone="blue" /><Kpi label="الديون المفتوحة" value={counts.openDebts} tone="red" /></div><div className="accounting-grid"><Panel title="ملخص الكيان"><Stat label="المعاملات" value={counts.transactions} /><Stat label="الموردون" value={counts.suppliers} /><Stat label="العملاء" value={counts.customers} /><Stat label="الموظفون" value={counts.employees} /></Panel><Panel title="حالة النظام"><div className="accounting-status"><span /> التطبيق المالي مستقل عن المتجر والطلبات</div></Panel></div></section>;
-  }
-
-  if (active === 'reports') return <Reports />;
-  if (active === 'cash') return <CashPage />;
-
-  const isTransactions = active === 'transactions' || active === 'purchases';
-  const submitRecord = async (event) => {
-    event.preventDefault();
-    try {
-      const payload = isTransactions ? { ...form, amount: Number(form.amount), type: form.type || 'income', direction: form.direction || 'in', category: form.category || (active === 'purchases' ? 'purchase' : 'general') } : form;
-      await accountingApi.post(`/${active}`, payload);
-      setForm({});
-      setRecordLoading(true);
-      const { data } = await accountingApi.get(`/${active}`);
-      setRecords(Array.isArray(data) ? data : []);
-    } catch (err) { setError(err.response?.data?.message || 'تعذر حفظ السجل'); }
-    finally { setRecordLoading(false); }
-  };
-
-  return <section className="accounting-content"><div className="accounting-grid accounting-grid-form"><Panel title="إضافة جديد"><form className="accounting-record-form" onSubmit={submitRecord}>
-    {isTransactions ? <><input placeholder="المبلغ" type="number" min="0" step="0.01" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /><select value={form.direction || 'in'} onChange={(e) => setForm({ ...form, direction: e.target.value, type: e.target.value === 'in' ? 'income' : 'expense' })}><option value="in">دخل</option><option value="out">مصروف</option></select><input placeholder="الفئة" value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} /><input placeholder="الوصف" value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} /></> : <><input placeholder="الاسم" value={form.name || form.partyName || ''} onChange={(e) => setForm({ ...form, name: e.target.value, partyName: e.target.value })} required /><input placeholder="الهاتف" value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /><input placeholder="ملاحظات / المبلغ" value={form.notes || form.amount || ''} onChange={(e) => setForm({ ...form, notes: e.target.value, amount: e.target.value && !isNaN(e.target.value) ? Number(e.target.value) : undefined })} /></>}
-    <button type="submit">حفظ</button></form>{error && <div className="accounting-inline-error">{error}</div>}</Panel><Panel title="السجلات"><RecordList records={records} loading={recordLoading} /></Panel></div></section>;
-};
-
-const Kpi = ({ label, value, tone }) => <div className={`accounting-kpi ${tone}`}><span>{label}</span><strong>{Number(value || 0).toLocaleString()}</strong></div>;
-const Panel = ({ title, children }) => <div className="accounting-panel"><h3>{title}</h3>{children}</div>;
-const Stat = ({ label, value }) => <div className="accounting-stat"><span>{label}</span><strong>{value || 0}</strong></div>;
-const RecordList = ({ records, loading }) => loading ? <div className="accounting-empty">جاري التحميل...</div> : records.length ? <div className="accounting-records">{records.map((record) => <div key={record._id} className="accounting-record"><div><strong>{record.name || record.partyName || record.description || record.category || 'سجل مالي'}</strong><span>{record.phone || record.type || record.account || ''}</span></div><b>{record.amount !== undefined ? Number(record.amount).toLocaleString() : ''}</b></div>)}</div> : <div className="accounting-empty">لا توجد سجلات بعد</div>;
-
-const CashPage = () => {
-  const [data, setData] = useState({ cash: [], safe: [] }); const [error, setError] = useState('');
-  useEffect(() => { accountingApi.get('/cash').then(({ data }) => setData(data)).catch((err) => setError(err.response?.data?.message || 'تعذر التحميل')); }, []);
-  return <section className="accounting-content"><div className="accounting-grid"><Panel title="الصندوق"><RecordList records={data.cash} loading={false} /></Panel><Panel title="الخزنة"><RecordList records={data.safe} loading={false} /></Panel></div>{error && <div className="accounting-inline-error">{error}</div>}</section>;
-};
-
-const Reports = () => {
-  const [report, setReport] = useState(null); const [error, setError] = useState('');
-  useEffect(() => { accountingApi.get('/reports').then(({ data }) => setReport(data)).catch((err) => setError(err.response?.data?.message || 'تعذر إنشاء التقرير')); }, []);
-  return <section className="accounting-content"><Panel title="تقرير المعاملات"><div className="accounting-records">{report?.byType?.map((row, index) => <div className="accounting-record" key={index}><div><strong>{row._id.type}</strong><span>{row._id.account}</span></div><b>{row.total.toLocaleString()} ({row.count})</b></div>)}</div>{error && <div className="accounting-inline-error">{error}</div>}</Panel></section>;
-};
-
-export default AccountingApp;
+}
