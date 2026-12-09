@@ -66,8 +66,8 @@ export function ClosingForm({ initial, editId }) {
           </ul>
         ) : <p className="ac-hint">لا مدفوعات من الصندوق ولا ديون جديدة في هذا اليوم.</p>}
       </Field>
-      <AmountField label="المبلغ المعدود في الصندوق (دولار)" currency="USD" value={counted.USD} onChange={(USD) => setCounted((current) => ({ ...current, USD }))} quick={false} autoFocus />
-      <AmountField label="المبلغ المعدود في الصندوق (ليرة) — إن وُجد" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} quick={false} />
+      <AmountField label="المبلغ المعدود في الصندوق (دولار)" currency="USD" value={counted.USD}       onChange={(USD) => setCounted((current) => ({ ...current, USD }))} autoFocus />
+            <AmountField label="المبلغ المعدود في الصندوق (ليرة) — إن وُجد" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} />
       <NoteField value={note} onChange={setNote} />
       <ClosingBreakdown closing={closing} />
     </FormShell>
@@ -106,11 +106,11 @@ export function StocktakeForm({ initial, editId }) {
   return (
     <FormShell type="stocktake" editId={editId} preview={draft.preview} error={draft.error} saving={draft.saving} canSave={ready} onSave={draft.save} result={draft.result}>
       <DateField value={date} onChange={setDate} />
-      <AmountField label="قيمة المخزون الحالية (دولار)" currency="USD" value={inventory.USD} onChange={(USD) => setInventory((current) => ({ ...current, USD }))} quick={false} autoFocus />
-      <AmountField label="قيمة المخزون (ليرة) — إن وُجد" currency="LBP" value={inventory.LBP} onChange={(LBP) => setInventory((current) => ({ ...current, LBP }))} quick={false} />
+      <AmountField label="قيمة المخزون الحالية (دولار)" currency="USD" value={inventory.USD}       onChange={(USD) => setInventory((current) => ({ ...current, USD }))} autoFocus />
+            <AmountField label="قيمة المخزون (ليرة) — إن وُجد" currency="LBP" value={inventory.LBP} onChange={(LBP) => setInventory((current) => ({ ...current, LBP }))} />
       <Field label="عدّ الخزنة (اختياري)" hint={treasury ? `حسب الدفاتر: ${formatMoney(treasury.USD, 'USD')} و ${formatMoney(treasury.LBP, 'LBP')}. إن اختلف المعدود يُسجَّل الفرق كتسوية جرد واضحة.` : ''}>
-        <AmountField label="المعدود في الخزنة (دولار)" currency="USD" value={counted.USD} onChange={(USD) => setCounted((current) => ({ ...current, USD }))} quick={false} />
-        <AmountField label="المعدود في الخزنة (ليرة)" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} quick={false} />
+        <AmountField label="المعدود في الخزنة (دولار)" currency="USD" value={counted.USD}         onChange={(USD) => setCounted((current) => ({ ...current, USD }))} />
+                <AmountField label="المعدود في الخزنة (ليرة)" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} />
       </Field>
       <NoteField value={note} onChange={setNote} />
       <SnapshotTable snapshot={draft.preview.operation?.payload?.snapshot} />

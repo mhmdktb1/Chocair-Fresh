@@ -42,8 +42,8 @@ function FloatFields({ form, set }) {
         العهدة هي النقد الثابت الذي يبقى في الصندوق كل يوم، وعند الإقفال يُحوَّل إلى الخزنة ما يزيد عنها فقط.
         العهدة الحالية: {formatMoney(data?.float?.USD || 0, 'USD')} و {formatMoney(data?.float?.LBP || 0, 'LBP')}
       </p>
-      <AmountField label="العهدة الجديدة بالدولار (اتركها فارغة إن لم تتغير)" currency="USD" value={form.floatUSD} onChange={(floatUSD) => set({ floatUSD })} quick={false} />
-      <AmountField label="العهدة الجديدة بالليرة (اتركها فارغة إن لم تتغير)" currency="LBP" value={form.floatLBP} onChange={(floatLBP) => set({ floatLBP })} quick={false} />
+      <AmountField label="العهدة الجديدة بالدولار (اتركها فارغة إن لم تتغير)" currency="USD" value={form.floatUSD}       onChange={(floatUSD) => set({ floatUSD })} />
+            <AmountField label="العهدة الجديدة بالليرة (اتركها فارغة إن لم تتغير)" currency="LBP" value={form.floatLBP} onChange={(floatLBP) => set({ floatLBP })} />
       <Field label="مصدر الفرق">
         <Segmented
           value={form.adjustTreasury}
@@ -195,7 +195,7 @@ export default function GenericForm({ type, initial, editId, parties, onPartyCre
         </>
       )}
       {fields.includes('amount') && (
-        <AmountField currency={currency} value={form.amount} onChange={(amount) => set({ amount })} full={owed} autoFocus={!needsParty} />
+        <AmountField currency={currency} value={form.amount} onChange={(amount) => set({ amount })} remaining={owed} autoFocus={!needsParty} />
       )}
       {showSource && <SourceField value={form.source} onChange={(source) => set({ source })} />}
       {type === 'customer_payment' && <p className="ac-hint">تحصيل الدين يدخل الخزنة مباشرة ولا يُحتسب مبيعات جديدة.</p>}
