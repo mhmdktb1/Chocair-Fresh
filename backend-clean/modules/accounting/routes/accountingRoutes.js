@@ -2,49 +2,34 @@ import express from 'express';
 import asyncHandler from 'express-async-handler';
 import { accountingAccess } from '../middleware/accountingAccessMiddleware.js';
 import {
-  auditLogs,
-  accounts,
-  cashSafe,
-  customers,
-  dashboard,
-  dailyClosings,
-  debts,
-  employees,
-  inventoryValuations,
-  landlordTransactions,
-  purchases,
+  capital,
+  operations,
+  overview,
+  parties,
   reports,
-  suppliers,
-  transactions,
-  withdrawals,
+  treasury,
 } from '../controllers/accountingController.js';
 
 const router = express.Router();
 
 router.use(accountingAccess);
-router.get('/dashboard', asyncHandler(dashboard));
-router.get('/accounts', asyncHandler(accounts));
 
-const registerCollection = (path, handlers) => {
-  router.get(path, asyncHandler(handlers.list));
-  router.post(path, asyncHandler(handlers.create));
-};
+router.get('/overview', asyncHandler(overview));
 
-registerCollection('/transactions', transactions);
-registerCollection('/purchases', purchases);
-registerCollection('/suppliers', suppliers);
-registerCollection('/customers', customers);
-registerCollection('/employees', employees);
-registerCollection('/debts', debts);
-registerCollection('/daily-closings', dailyClosings);
-registerCollection('/owner-withdrawals', withdrawals);
-registerCollection('/landlord-transactions', landlordTransactions);
-registerCollection('/inventory-valuations', inventoryValuations);
-router.get('/cash', asyncHandler(cashSafe.accounts));
-router.post('/cash', asyncHandler(cashSafe.record));
-router.get('/safe', asyncHandler(cashSafe.accounts));
-router.post('/safe', asyncHandler(cashSafe.record));
+router.get('/parties', asyncHandler(parties.list));
+router.post('/parties', asyncHandler(parties.create));
+router.patch('/parties/:id', asyncHandler(parties.update));
+router.get('/parties/:id/statement', asyncHandler(parties.statement));
+
+router.get('/operations', asyncHandler(operations.list));
+router.post('/operations', asyncHandler(operations.create));
+router.post('/operations/preview', asyncHandler(operations.preview));
+router.get('/operations/:id', asyncHandler(operations.get));
+router.put('/operations/:id', asyncHandler(operations.correct));
+router.post('/operations/:id/void', asyncHandler(operations.void));
+
+router.get('/treasury', asyncHandler(treasury));
+router.get('/capital', asyncHandler(capital));
 router.get('/reports', asyncHandler(reports));
-router.get('/audit-logs', asyncHandler(auditLogs));
 
 export default router;
