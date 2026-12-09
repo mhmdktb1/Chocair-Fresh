@@ -13,4 +13,4 @@ Any user marked as an admin in Chocair Fresh can access the accounting app. The 
 - `MONGO_URI`: the existing store database URI; accounting uses this connection and does not create another database connection.
 - `ACCOUNTING_JWT_SECRET`: unique secret of at least 32 characters; it must differ from `JWT_SECRET`.
 
-Configure `ACCOUNTING_JWT_SECRET` in the backend deployment environment, not the frontend or a committed environment file. No `ACCOUNTING_MONGO_URI` or additional database hosting is required.
+Render generates `ACCOUNTING_JWT_SECRET` from the Blueprint configuration. Other deployments must provide a unique secret of at least 32 characters in the backend environment, not the frontend or a committed environment file. No `ACCOUNTING_MONGO_URI` or additional database hosting is required.
