@@ -56,6 +56,20 @@ describe('Independent accounting API', () => {
       .expect(401);
   });
 
+  it('reports missing accounting database configuration as service unavailable', async () => {
+    const accountingUri = process.env.ACCOUNTING_MONGO_URI;
+    delete process.env.ACCOUNTING_MONGO_URI;
+    try {
+      const response = await request(app)
+        .post('/api/accounting/auth/admin-session')
+        .set('Authorization', `Bearer ${storeToken}`)
+        .expect(503);
+      expect(response.body.message).toBe('ACCOUNTING_MONGO_URI is not configured');
+    } finally {
+      process.env.ACCOUNTING_MONGO_URI = accountingUri;
+    }
+  });
+
   it('exchanges a store admin session for an accounting-only session', async () => {
     const exchange = () => request(app)
       .post('/api/accounting/auth/admin-session')
