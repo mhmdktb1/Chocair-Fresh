@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Collapsible } from '../components/Collapsible';
+import InfoTip from '../components/InfoTip';
 import { Chip, DataState, MoneyPair, PageTitle } from '../components/ui';
 import { useAccountingData } from '../hooks/useAccountingData';
 import { addDays, dateLabel, formatMoney, monthStart, previousMonth, todayLocal } from '../utils/format';
@@ -33,14 +35,11 @@ const FIGURES = [
 function RankedList({ title, rows }) {
   if (!rows?.length) return null;
   return (
-    <section className="ac-section">
-      <h2>{title}</h2>
-      <div className="ac-card">
-        {rows.map((row) => (
-          <div className="ac-list-row" key={`${row.label}-${row.currency}`}><span>{row.label}</span><b>{formatMoney(row.total, row.currency)}</b></div>
-        ))}
-      </div>
-    </section>
+    <Collapsible title={title} summary={`${rows.length}`}>
+      {rows.map((row) => (
+        <div className="ac-list-row" key={`${row.label}-${row.currency}`}><span>{row.label}</span><b>{formatMoney(row.total, row.currency)}</b></div>
+      ))}
+    </Collapsible>
   );
 }
 
@@ -52,7 +51,10 @@ export default function Reports() {
 
   return (
     <div className="ac-page">
-      <PageTitle title="التقارير" subtitle="ملخص الفترة بالدولار والليرة بشكل منفصل" />
+      <PageTitle
+        title="التقارير"
+        action={<InfoTip title="كيف تُحسب الأرقام؟">{'المبيعات تُحسب عند إقفال كل يوم: (المعدود بعد العهدة) + (المدفوع من الصندوق) + (ديون الزبائن الجديدة).\n\nتحصيل الديون وتسديد الموردين لا يُحتسبان مبيعات أو مشتريات جديدة.'}</InfoTip>}
+      />
       <div className="ac-filters">
         {PERIODS.map((item) => <Chip key={item.id} active={period === item.id} onClick={() => setPeriod(item.id)}>{item.label}</Chip>)}
       </div>
@@ -70,30 +72,23 @@ export default function Reports() {
                 <div className="ac-list-row" key={key}><span>{label}</span><MoneyPair money={data[key]} showZero /></div>
               ))}
             </div>
-            <p className="ac-hint">المبيعات تُحسب عند إقفال كل يوم (المعدود بعد العهدة + المدفوع من الصندوق + الديون الجديدة). تحصيل الديون وتسديد الموردين لا يُحتسبان مبيعات أو مشتريات جديدة.</p>
             {data.closings.length > 0 && (
-              <section className="ac-section">
-                <h2>الأيام المقفلة ({data.closings.length})</h2>
-                <div className="ac-card">
-                  {data.closings.map((closing) => (
-                    <div className="ac-list-row" key={closing.id}><span>{dateLabel(closing.date)}</span><MoneyPair money={closing.sales} /></div>
-                  ))}
-                </div>
-              </section>
+              <Collapsible title="مبيعات الأيام المقفلة" summary={`${data.closings.length}`}>
+                {data.closings.map((closing) => (
+                  <div className="ac-list-row" key={closing.id}><span>{dateLabel(closing.date)}</span><MoneyPair money={closing.sales} /></div>
+                ))}
+              </Collapsible>
             )}
             <RankedList title="المشتريات حسب المورد" rows={data.purchasesByParty} />
             <RankedList title="المصاريف حسب النوع" rows={data.expensesByCategory} />
             <RankedList title="الرواتب حسب الموظف" rows={data.salariesByEmployee} />
             <RankedList title="مسحوبات كل مالك" rows={data.withdrawalsByOwner} />
             {data.treasuryByType.length > 0 && (
-              <section className="ac-section">
-                <h2>صافي حركة الخزنة حسب النوع</h2>
-                <div className="ac-card">
-                  {data.treasuryByType.map((row) => (
-                    <div className="ac-list-row" key={`${row.type}-${row.currency}`}><span>{OPERATIONS[row.type]?.label || row.type}</span><b>{formatMoney(row.net, row.currency)}</b></div>
-                  ))}
-                </div>
-              </section>
+              <Collapsible title="حركة الخزنة حسب النوع" summary={`${data.treasuryByType.length}`}>
+                {data.treasuryByType.map((row) => (
+                  <div className="ac-list-row" key={`${row.type}-${row.currency}`}><span>{OPERATIONS[row.type]?.label || row.type}</span><b>{formatMoney(row.net, row.currency)}</b></div>
+                ))}
+              </Collapsible>
             )}
           </>
         )}

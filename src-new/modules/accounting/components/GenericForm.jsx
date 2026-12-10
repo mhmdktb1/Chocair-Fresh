@@ -7,7 +7,7 @@ import { EXPENSE_CATEGORIES, OPERATIONS } from '../utils/operationTypes';
 import {
   AmountField,
   CurrencyField,
-  DateField,
+  ExtraOptions,
   Field,
   NoteField,
   PartyPicker,
@@ -34,21 +34,30 @@ const PAYMENT_TYPES = ['supplier_payment', 'customer_payment', 'landlord_settle'
 
 const positive = (value) => Number(value) > 0;
 
+const AMOUNT_TIPS = {
+  customer_payment: 'تحصيل الدين يدخل الخزنة مباشرة ولا يُحتسب مبيعات جديدة (المبيعة احتُسبت عند تسجيل الدين).',
+  customer_debt: 'الدين يُحتسب ضمن مبيعات اليوم عند إقفال اليوم، ولا يدخل نقداً إلى الصندوق.',
+  supplier_payment: 'تسديد دين قائم: لا يُحتسب مشتريات جديدة.',
+  owner_withdrawal: 'يُسجَّل باسم المالك ويؤثر على المصدر الذي تختاره.',
+};
+
 function FloatFields({ form, set }) {
   const { data } = useAccountingData('/overview');
   return (
     <>
-      <p className="ac-hint">
-        العهدة هي النقد الثابت الذي يبقى في الصندوق كل يوم، وعند الإقفال يُحوَّل إلى الخزنة ما يزيد عنها فقط.
-        العهدة الحالية: {formatMoney(data?.float?.USD || 0, 'USD')} و {formatMoney(data?.float?.LBP || 0, 'LBP')}
-      </p>
-      <AmountField label="العهدة الجديدة بالدولار (اتركها فارغة إن لم تتغير)" currency="USD" value={form.floatUSD}       onChange={(floatUSD) => set({ floatUSD })} />
-            <AmountField label="العهدة الجديدة بالليرة (اتركها فارغة إن لم تتغير)" currency="LBP" value={form.floatLBP} onChange={(floatLBP) => set({ floatLBP })} />
-      <Field label="مصدر الفرق">
+            <AmountField
+              label="العهدة الجديدة بالدولار"
+              tip={`العهدة هي النقد الثابت الذي يبقى في الصندوق كل يوم، وعند الإقفال يُحوَّل إلى الخزنة ما يزيد عنها فقط.\n\nالحالية: ${formatMoney(data?.float?.USD || 0, 'USD')} و ${formatMoney(data?.float?.LBP || 0, 'LBP')}\n\nاترك الحقل فارغاً إن لم يتغير.`}
+              currency="USD"
+              value={form.floatUSD}
+              onChange={(floatUSD) => set({ floatUSD })}
+            />
+            <AmountField label="العهدة الجديدة بالليرة" currency="LBP" value={form.floatLBP} onChange={(floatLBP) => set({ floatLBP })} />
+            <Field label="مصدر الفرق" tip="اختر «من/إلى الخزنة» إن كان الفرق يُؤخذ من الخزنة أو يُعاد إليها. اختر «موجودة أصلاً» إن كان المبلغ موجوداً فعلاً في الدرج دون أثر على الخزنة.">
         <Segmented
           value={form.adjustTreasury}
           onChange={(adjustTreasury) => set({ adjustTreasury })}
-          options={[{ value: true, label: 'من/إلى الخزنة' }, { value: false, label: 'موجودة أصلاً في الصندوق' }]}
+                options={[{ value: true, label: 'من/إلى الخزنة' }, { value: false, label: 'موجودة أصلاً' }]}
         />
       </Field>
     </>
@@ -106,6 +115,10 @@ export default function GenericForm({ type, initial, editId, parties, onPartyCre
   };
 
   const paidNow = form.payment === 'cash' ? form.total : form.payment === 'partial' ? form.paidNow : '0';
+  const salaryTip = party?.salary
+    ? `الراتب الشهري: ${formatMoney(party.salary.monthlySalary, party.currency)}\nالمتبقي هذا الشهر: ${formatMoney(party.salary.remainingThisMonth, party.currency)}\nالرصيد الكلي المتبقي: ${formatMoney(party.salary.remaining, party.currency)}`
+    : undefined;
+  const amountTip = type === 'employee_payment' ? salaryTip : AMOUNT_TIPS[type];
   const data = { date: form.date, note: form.note };
   if (needsParty) data.partyId = form.partyId;
   if (fields.includes('currency')) data.currency = form.currency;
@@ -167,11 +180,6 @@ export default function GenericForm({ type, initial, editId, parties, onPartyCre
           canCreate={type !== 'owner_withdrawal'}
         />
       )}
-      {type === 'employee_payment' && party?.salary && (
-        <p className="ac-hint">
-          الراتب الشهري {formatMoney(party.salary.monthlySalary, party.currency)} — المتبقي هذا الشهر: {formatMoney(party.salary.remainingThisMonth, party.currency)} — الرصيد الكلي المتبقي: {formatMoney(party.salary.remaining, party.currency)}
-        </p>
-      )}
       {type === 'expense' && (
         <Field label="نوع المصروف">
           <div className="ac-quick">
@@ -195,15 +203,12 @@ export default function GenericForm({ type, initial, editId, parties, onPartyCre
         </>
       )}
       {fields.includes('amount') && (
-        <AmountField currency={currency} value={form.amount} onChange={(amount) => set({ amount })} remaining={owed} autoFocus={!needsParty} />
+        <AmountField currency={currency} value={form.amount} onChange={(amount) => set({ amount })} remaining={owed} tip={amountTip} autoFocus={!needsParty} />
       )}
       {showSource && <SourceField value={form.source} onChange={(source) => set({ source })} />}
-      {type === 'customer_payment' && <p className="ac-hint">تحصيل الدين يدخل الخزنة مباشرة ولا يُحتسب مبيعات جديدة.</p>}
-      {type === 'customer_debt' && <p className="ac-hint">الدين يُحتسب ضمن مبيعات اليوم عند إقفال اليوم، ولا يدخل نقداً إلى الصندوق.</p>}
       {type === 'register_float' && <FloatFields form={form} set={set} />}
       {fields.includes('reason') && <NoteField label="السبب" required value={form.reason} onChange={(reason) => set({ reason })} />}
-      {fields.includes('date') && <DateField value={form.date} onChange={(date) => set({ date })} />}
-      {fields.includes('note') && <NoteField value={form.note} onChange={(note) => set({ note })} />}
+      <ExtraOptions date={form.date} onDate={(date) => set({ date })} note={fields.includes('note') ? form.note : undefined} onNote={fields.includes('note') ? (note) => set({ note }) : undefined} />
     </FormShell>
   );
 }

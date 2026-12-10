@@ -1,34 +1,37 @@
 import { createElement, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import GenericForm from '../components/GenericForm';
+import { Collapsible } from '../components/Collapsible';
 import { ClosingForm, StocktakeForm } from '../components/SpecialForms';
 import { Alert, DataState, PageTitle } from '../components/ui';
 import { useAccountingData } from '../hooks/useAccountingData';
 import { formFromOperation } from '../utils/formState';
-import { NEW_GROUPS, OPERATIONS } from '../utils/operationTypes';
+import { MORE_OPERATIONS, NEW_GROUPS, OPERATIONS, SHORT_LABEL } from '../utils/operationTypes';
 
 export function NewOperationMenu() {
   const navigate = useNavigate();
+  const go = (type) => navigate(`/admin/accounts/new/${type}`);
+  const tile = (type) => {
+    const meta = OPERATIONS[type];
+    return (
+      <button type="button" key={type} className={`ac-tile tone-${meta.tone}`} onClick={() => go(type)}>
+        <span className="ac-tile-icon">{createElement(meta.icon, { size: 24 })}</span>
+        <strong>{SHORT_LABEL[type]}</strong>
+      </button>
+    );
+  };
   return (
     <div className="ac-page">
-      <PageTitle title="ماذا تريد أن تسجّل؟" subtitle="اختر العملية، وسيحدّث النظام كل الأرصدة المرتبطة تلقائياً" />
+      <PageTitle title="ماذا تريد أن تسجّل؟" />
       {NEW_GROUPS.map((group) => (
         <section key={group.title} className="ac-section">
           <h2>{group.title}</h2>
-          <div className="ac-tiles">
-            {group.types.map((type) => {
-              const meta = OPERATIONS[type];
-              return (
-                <button type="button" key={type} className={`ac-tile tone-${meta.tone}`} onClick={() => navigate(`/admin/accounts/new/${type}`)}>
-                  <span className="ac-tile-icon">{createElement(meta.icon, { size: 24 })}</span>
-                  <strong>{meta.label}</strong>
-                  <small>{meta.hint}</small>
-                </button>
-              );
-            })}
-          </div>
+          <div className="ac-tiles-icons">{group.types.map(tile)}</div>
         </section>
       ))}
+      <Collapsible title="المزيد ⋯" summary="إقفال، عهدة، رصيد افتتاحي، جرد">
+        <div className="ac-tiles-icons">{MORE_OPERATIONS.map(tile)}</div>
+      </Collapsible>
     </div>
   );
 }

@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useOperationDraft } from '../hooks/useOperationDraft';
 import { useAccountingData } from '../hooks/useAccountingData';
 import { CURRENCY_LABEL, formatMoney, todayLocal } from '../utils/format';
-import { AmountField, DateField, Field, NoteField } from './fields';
+import { AmountField, ExtraOptions } from './fields';
+import { Collapsible } from './Collapsible';
 import FormShell from './FormShell';
 import { MoneyPair } from './ui';
 
@@ -53,8 +54,17 @@ export function ClosingForm({ initial, editId }) {
 
   return (
     <FormShell type="daily_closing" editId={editId} preview={draft.preview} error={draft.error} saving={draft.saving} canSave={ready && draft.preview.ok !== false} onSave={draft.save} result={draft.result}>
-      <DateField value={date} onChange={setDate} />
-      <Field label="ما سُجّل في هذا اليوم" hint="هذه المبالغ تُضاف تلقائياً إلى مبيعات اليوم">
+      <AmountField
+        label="المعدود في الصندوق (دولار)"
+        tip="عدّ كل النقد في الدرج. يطرح النظام العهدة الثابتة، ويحوّل الباقي إلى الخزنة، ويحسب مبيعات اليوم."
+        currency="USD"
+        value={counted.USD}
+        onChange={(USD) => setCounted((current) => ({ ...current, USD }))}
+        autoFocus
+      />
+      <AmountField label="المعدود في الصندوق (ليرة)" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} />
+      <ClosingBreakdown closing={closing} />
+      <Collapsible title="ما سُجّل في هذا اليوم" summary={items.length ? `${items.length}` : ''}>
         {items.length ? (
           <ul className="ac-day-items">
             {items.map((op) => (
@@ -65,11 +75,8 @@ export function ClosingForm({ initial, editId }) {
             ))}
           </ul>
         ) : <p className="ac-hint">لا مدفوعات من الصندوق ولا ديون جديدة في هذا اليوم.</p>}
-      </Field>
-      <AmountField label="المبلغ المعدود في الصندوق (دولار)" currency="USD" value={counted.USD}       onChange={(USD) => setCounted((current) => ({ ...current, USD }))} autoFocus />
-            <AmountField label="المبلغ المعدود في الصندوق (ليرة) — إن وُجد" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} />
-      <NoteField value={note} onChange={setNote} />
-      <ClosingBreakdown closing={closing} />
+      </Collapsible>
+      <ExtraOptions date={date} onDate={setDate} note={note} onNote={setNote} />
     </FormShell>
   );
 }
@@ -105,15 +112,15 @@ export function StocktakeForm({ initial, editId }) {
 
   return (
     <FormShell type="stocktake" editId={editId} preview={draft.preview} error={draft.error} saving={draft.saving} canSave={ready} onSave={draft.save} result={draft.result}>
-      <DateField value={date} onChange={setDate} />
-      <AmountField label="قيمة المخزون الحالية (دولار)" currency="USD" value={inventory.USD}       onChange={(USD) => setInventory((current) => ({ ...current, USD }))} autoFocus />
-            <AmountField label="قيمة المخزون (ليرة) — إن وُجد" currency="LBP" value={inventory.LBP} onChange={(LBP) => setInventory((current) => ({ ...current, LBP }))} />
-      <Field label="عدّ الخزنة (اختياري)" hint={treasury ? `حسب الدفاتر: ${formatMoney(treasury.USD, 'USD')} و ${formatMoney(treasury.LBP, 'LBP')}. إن اختلف المعدود يُسجَّل الفرق كتسوية جرد واضحة.` : ''}>
-        <AmountField label="المعدود في الخزنة (دولار)" currency="USD" value={counted.USD}         onChange={(USD) => setCounted((current) => ({ ...current, USD }))} />
-                <AmountField label="المعدود في الخزنة (ليرة)" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} />
-      </Field>
-      <NoteField value={note} onChange={setNote} />
+      <AmountField label="قيمة المخزون (دولار)" currency="USD" value={inventory.USD} onChange={(USD) => setInventory((current) => ({ ...current, USD }))} autoFocus />
+      <AmountField label="قيمة المخزون (ليرة)" currency="LBP" value={inventory.LBP} onChange={(LBP) => setInventory((current) => ({ ...current, LBP }))} />
+      <Collapsible title="عدّ الخزنة (اختياري)" summary="تسوية الفرق" defaultOpen={Boolean(counted.USD || counted.LBP)}>
+        <p className="ac-hint">{treasury ? `حسب الدفاتر: ${formatMoney(treasury.USD, 'USD')} و ${formatMoney(treasury.LBP, 'LBP')}. إن اختلف المعدود يُسجَّل الفرق كتسوية جرد واضحة.` : ''}</p>
+        <AmountField label="المعدود في الخزنة (دولار)" currency="USD" value={counted.USD} onChange={(USD) => setCounted((current) => ({ ...current, USD }))} />
+        <AmountField label="المعدود في الخزنة (ليرة)" currency="LBP" value={counted.LBP} onChange={(LBP) => setCounted((current) => ({ ...current, LBP }))} />
+      </Collapsible>
       <SnapshotTable snapshot={draft.preview.operation?.payload?.snapshot} />
+      <ExtraOptions date={date} onDate={setDate} note={note} onNote={setNote} />
     </FormShell>
   );
 }

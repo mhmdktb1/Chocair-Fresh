@@ -32,17 +32,31 @@ export const OPERATIONS = {
   stocktake: { label: 'جرد رأس المال', hint: 'كل شهرين أو ثلاثة', icon: ClipboardCheck, tone: 'blue' },
 };
 
-export const HOME_ACTIONS = [
-  'purchase', 'supplier_payment', 'customer_debt', 'customer_payment',
-  'expense', 'employee_payment', 'owner_withdrawal', 'landlord_take',
-];
+export const HOME_ACTIONS = ['purchase', 'supplier_payment', 'customer_debt', 'expense'];
+
+export const SHORT_LABEL = {
+  purchase: 'شراء',
+  supplier_payment: 'دفع لمورد',
+  customer_debt: 'بيع بالدين',
+  customer_payment: 'تحصيل دين',
+  expense: 'مصروف',
+  employee_payment: 'دفعة موظف',
+  owner_withdrawal: 'سحب مالك',
+  landlord_take: 'المؤجّر أخذ',
+  landlord_settle: 'المؤجّر سدّد',
+  daily_closing: 'إقفال اليوم',
+  treasury_other: 'حركة للخزنة',
+  register_float: 'العهدة',
+  opening_balance: 'رصيد افتتاحي',
+  stocktake: 'جرد',
+};
 
 export const NEW_GROUPS = [
   { title: 'العمليات اليومية', types: ['purchase', 'supplier_payment', 'customer_debt', 'customer_payment', 'expense'] },
   { title: 'الأشخاص', types: ['employee_payment', 'owner_withdrawal', 'landlord_take', 'landlord_settle'] },
-  { title: 'الصندوق والخزنة', types: ['daily_closing', 'treasury_other', 'register_float', 'opening_balance'] },
-  { title: 'الجرد', types: ['stocktake'] },
 ];
+
+export const MORE_OPERATIONS = ['daily_closing', 'treasury_other', 'register_float', 'opening_balance', 'stocktake'];
 
 export const HISTORY_FILTERS = [
   { id: 'all', label: 'الكل', types: '' },

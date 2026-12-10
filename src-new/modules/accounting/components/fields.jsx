@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, Plus, Search, UserRound } from 'lucide-react';
 import accountingApi, { accountingErrorMessage } from '../services/accountingApi';
-import { CURRENCY_OPTIONS, addDays, formatInput, formatMoney, parseInput, todayLocal } from '../utils/format';
+import { CURRENCY_OPTIONS, addDays, dateLabel, formatInput, formatMoney, parseInput, todayLocal } from '../utils/format';
 import { PARTY_TYPE_LABEL, balanceText } from '../utils/operationTypes';
+import { Collapsible } from './Collapsible';
+import InfoTip from './InfoTip';
 import { Alert, Chip, Segmented, Sheet } from './ui';
 
-export function Field({ label, hint, children }) {
+export function Field({ label, hint, tip, children }) {
   return (
     <div className="ac-field">
-      {label && <label>{label}</label>}
+      {label && <label>{label}{tip && <InfoTip title={label}>{tip}</InfoTip>}</label>}
       {children}
       {hint && <small className="ac-hint">{hint}</small>}
     </div>
@@ -20,13 +22,13 @@ export function CurrencyField({ value, onChange }) {
 }
 
 // Manual entry only: no preset amounts. `remaining` is shown as plain information.
-export function AmountField({ label = 'المبلغ', currency, value, onChange, remaining, autoFocus }) {
+export function AmountField({ label = 'المبلغ', currency, value, onChange, remaining, autoFocus, tip }) {
   const set = (raw) => {
     const cleaned = parseInput(raw);
     onChange(currency === 'LBP' ? cleaned.replace(/\D/g, '') : cleaned.replace(/[^\d.]/g, ''));
   };
   return (
-    <Field label={label} hint={remaining > 0 ? `المتبقي: ${formatMoney(remaining, currency)}` : ''}>
+    <Field label={label} tip={tip} hint={remaining > 0 ? `المتبقي: ${formatMoney(remaining, currency)}` : ''}>
       <div className="ac-amount">
         <input
           className="ac-amount-input"
@@ -48,7 +50,7 @@ export function SourceField({ value, onChange }) {
   return (
     <Field
       label="من أين دُفع المبلغ؟"
-      hint={value === 'register' ? 'من نقد الصندوق اليومي: يُضاف إلى مبيعات اليوم عند الإقفال' : value === 'treasury' ? 'من الخزنة: ينقص رصيد الخزنة مباشرة' : ''}
+      tip={'الصندوق اليومي: نقد اليوم في الدرج. يُضاف المبلغ إلى مبيعات اليوم عند الإقفال.\n\nالخزنة: النقد المتراكم. ينقص رصيد الخزنة مباشرة ولا يدخل في مبيعات اليوم.'}
     >
       <Segmented
         value={value}
@@ -77,6 +79,22 @@ export function NoteField({ value, onChange, label = 'ملاحظة (اختيار
     <Field label={label}>
       <input className="ac-text" value={value} maxLength={300} onChange={(event) => onChange(event.target.value)} placeholder={required ? 'اكتب السبب' : ''} />
     </Field>
+  );
+}
+
+// Date and note rarely change, so they stay folded away until needed.
+export function ExtraOptions({ date, onDate, note, onNote, noteLabel }) {
+  const changed = date !== todayLocal() || Boolean(note);
+  return (
+    <Collapsible
+      key={changed ? 'open' : 'closed'}
+      title="خيارات إضافية"
+      summary={`${dateLabel(date)}${note ? ' • ملاحظة' : ''}`}
+      defaultOpen={changed}
+    >
+      <DateField value={date} onChange={onDate} />
+      {onNote && <NoteField value={note} onChange={onNote} label={noteLabel} />}
+    </Collapsible>
   );
 }
 

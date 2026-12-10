@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Field, NoteField } from '../components/fields';
+import { MoreMenu } from '../components/Collapsible';
 import { Alert, Chip, DataState, MoneyPair, PageTitle, Segmented, Sheet } from '../components/ui';
 import accountingApi, { accountingErrorMessage } from '../services/accountingApi';
 import { useAccountingData, useRefresh } from '../hooks/useAccountingData';
-import { CURRENCY_OPTIONS, formatMoney, hasMoney } from '../utils/format';
+import { CURRENCY_OPTIONS, hasMoney } from '../utils/format';
 import { PARTY_ACTIONS, PARTY_TABS, PARTY_TYPE_LABEL } from '../utils/operationTypes';
 
 export function PartyForm({ party, types, onDone }) {
@@ -74,23 +75,12 @@ export function PartyForm({ party, types, onDone }) {
 
 function partySummary(party) {
   if (party.type === 'employee' && party.salary) {
-    return (
-      <>
-        <span>راتب {formatMoney(party.salary.monthlySalary, party.currency)}</span>
-        <span>متبقي {formatMoney(party.salary.remaining, party.currency)}</span>
-      </>
-    );
+    return <span>متبقي <MoneyPair money={{ USD: party.currency === 'USD' ? party.salary.remaining : 0, LBP: party.currency === 'LBP' ? party.salary.remaining : 0 }} /></span>;
   }
   if (party.type === 'owner') {
-    return (
-      <>
-        <span>هذا الشهر: {hasMoney(party.withdrawnThisMonth) ? <MoneyPair money={party.withdrawnThisMonth} /> : '—'}</span>
-        <span>الإجمالي: {hasMoney(party.balance) ? <MoneyPair money={party.balance} /> : '—'}</span>
-      </>
-    );
+    return hasMoney(party.withdrawnThisMonth) ? <span>هذا الشهر <MoneyPair money={party.withdrawnThisMonth} /></span> : <span>لا سحب هذا الشهر</span>;
   }
-  const label = party.type === 'customer' ? 'لنا' : party.type === 'landlord' ? 'مستحق لنا' : 'علينا';
-  return hasMoney(party.balance) ? <span>{label}: <MoneyPair money={party.balance} /></span> : <span>لا يوجد رصيد</span>;
+  return hasMoney(party.balance) ? <MoneyPair money={party.balance} /> : <span>لا رصيد</span>;
 }
 
 export default function Parties() {
@@ -102,46 +92,44 @@ export default function Parties() {
   const list = (data || []).filter((party) => tab.types.includes(party.type));
   const wholesale = list.filter((party) => party.type === 'wholesale' && hasMoney(party.balance));
   const wholesaleTotal = wholesale.reduce((sum, party) => ({ USD: sum.USD + Math.max(party.balance.USD, 0), LBP: sum.LBP + Math.max(party.balance.LBP, 0) }), { USD: 0, LBP: 0 });
+  const go = (path) => () => navigate(path);
 
   return (
     <div className="ac-page">
       <PageTitle
         title="الأطراف"
-        subtitle="الموردون والزبائن والموظفون والمالكون"
         action={tab.add.length > 0 && <button type="button" className="ac-btn ac-btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> إضافة</button>}
       />
       <div className="ac-filters">
         {PARTY_TABS.map((item) => <Chip key={item.id} active={item.id === tab.id} onClick={() => setSearch({ tab: item.id })}>{item.label}</Chip>)}
       </div>
       {tab.id === 'suppliers' && wholesale.length > 0 && (
-        <section className="ac-settle">
-          <div><strong>تسوية الأسبوع لأسواق الجملة</strong><small>المستحق على {wholesale.length} سوق</small></div>
+        <section className="ac-tab-total">
+          <span>مستحق لأسواق الجملة ({wholesale.length})</span>
           <MoneyPair money={wholesaleTotal} />
         </section>
       )}
       <DataState loading={loading && !data} error={error} empty={data && !list.length} emptyText="لا يوجد أحد في هذه القائمة بعد">
         <div className="ac-card">
-          {list.map((party) => (
-            <div className="ac-party-row" key={party.id}>
-              <button type="button" className="ac-party-main" onClick={() => navigate(`/admin/accounts/parties/${party.id}`)}>
-                <strong>{party.name}</strong>
-                <small>{PARTY_TYPE_LABEL[party.type]}</small>
-                <span className="ac-party-summary">{partySummary(party)}</span>
-              </button>
-              <div className="ac-party-actions">
-                {PARTY_ACTIONS[party.type].map((action, index) => (
-                  <button
-                    type="button"
-                    key={action.type}
-                    className={`ac-btn ${index === 0 ? 'ac-btn-primary' : ''}`}
-                    onClick={() => navigate(`/admin/accounts/new/${action.type}?party=${party.id}`)}
-                  >
-                    {action.label}
-                  </button>
-                ))}
+          {list.map((party) => {
+            const [main, ...others] = PARTY_ACTIONS[party.type];
+            return (
+              <div className="ac-party-line" key={party.id}>
+                <button type="button" className="ac-party-main" onClick={go(`/admin/accounts/parties/${party.id}`)}>
+                  <strong>{party.name}</strong>
+                  <span className="ac-party-summary">{partySummary(party)}</span>
+                </button>
+                {main && <button type="button" className="ac-btn ac-btn-primary" onClick={go(`/admin/accounts/new/${main.type}?party=${party.id}`)}>{main.label}</button>}
+                <MoreMenu
+                  title={party.name}
+                  items={[
+                    ...others.map((action) => ({ label: action.label, onClick: go(`/admin/accounts/new/${action.type}?party=${party.id}`) })),
+                    { label: 'كشف الحساب', onClick: go(`/admin/accounts/parties/${party.id}`) },
+                  ]}
+                />
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </DataState>
       <Sheet open={adding} onClose={() => setAdding(false)} title="إضافة جديد">
