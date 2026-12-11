@@ -1,7 +1,7 @@
 import { createElement, useState } from 'react';
 import { Plus, TriangleAlert } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { Collapsible } from '../components/Collapsible';
+import { Sparkline } from '../components/charts';
 import InfoTip from '../components/InfoTip';
 import OperationDetail from '../components/OperationDetail';
 import { Alert, DataState, MoneyPair, OperationRow, PageTitle, Sheet } from '../components/ui';
@@ -9,15 +9,46 @@ import { useAccountingData } from '../hooks/useAccountingData';
 import { dateLabel, formatMoney, hasMoney } from '../utils/format';
 import { HOME_ACTIONS, OPERATIONS, SHORT_LABEL } from '../utils/operationTypes';
 
-const MONTH_ROWS = [
-  ['sales', 'المبيعات (الأيام المقفلة)'],
-  ['purchases', 'المشتريات'],
-  ['expenses', 'المصاريف'],
-  ['salary_paid', 'الرواتب المدفوعة'],
-  ['owner_withdrawn', 'مسحوبات المالكين'],
-];
-
 const floatText = (float) => ['USD', 'LBP'].filter((code) => float?.[code]).map((code) => formatMoney(float[code], code)).join(' + ');
+
+// The landlord balance is signed: positive means he owes us, negative means we owe him.
+function landlordPill(net) {
+  const values = ['USD', 'LBP'].map((code) => net?.[code] || 0).filter(Boolean);
+  const label = !values.length ? 'حساب المؤجّر' : values.every((value) => value > 0) ? 'لنا عند المؤجّر' : values.every((value) => value < 0) ? 'علينا للمؤجّر' : 'حساب المؤجّر';
+  const single = values.every((value) => value < 0);
+  return { label, money: single ? { USD: Math.abs(net.USD || 0), LBP: Math.abs(net.LBP || 0) } : net };
+}
+
+function MonthKpis({ data, navigate }) {
+  const code = ['USD', 'LBP'].find((currency) => data.monthSummary?.[currency]?.hasData) || 'USD';
+  const month = data.monthSummary?.[code];
+  if (!month) return null;
+  const spark = data.sparkline?.[code]?.map((point) => point.value) || [];
+  const tiles = [
+    ['المبيعات', month.sales, 'is-sales'],
+    ['المشتريات', month.purchases, 'is-purchases'],
+    ['المصاريف', month.expenses, 'is-expenses'],
+    ['النتيجة التقديرية', month.profit, month.profit < 0 ? 'is-loss' : 'is-profit'],
+  ];
+  return (
+    <section className="ac-section">
+      <div className="ac-section-head"><h2>هذا الشهر</h2><button type="button" className="ac-link" onClick={() => navigate('/admin/accounts/reports')}>التقارير</button></div>
+      {month.hasData ? (
+        <>
+          <div className="ac-kpis">
+            {tiles.map(([label, value, tone]) => (
+              <button type="button" key={label} className={`ac-kpi ${tone}`} onClick={() => navigate('/admin/accounts/reports')}>
+                <span>{label}</span>
+                <strong className="ac-money">{formatMoney(value, code)}</strong>
+              </button>
+            ))}
+          </div>
+          {spark.some(Boolean) && <div className="ac-spark-row"><Sparkline values={spark} /><small>مبيعات آخر 14 يوماً</small></div>}
+        </>
+      ) : <p className="ac-state">لا توجد حركات هذا الشهر بعد.</p>}
+    </section>
+  );
+}
 
 function Pill({ label, money, onClick }) {
   return (
@@ -29,7 +60,7 @@ function Pill({ label, money, onClick }) {
 }
 
 function TodayLine({ data, navigate, onOpen }) {
-  const { closing, payouts, newDebts } = data.register;
+  const { closing, payouts, newDebts, receipts } = data.register;
   if (closing) {
     const sales = { USD: closing.payload?.closing?.USD?.sales || 0, LBP: closing.payload?.closing?.LBP?.sales || 0 };
     return (
@@ -40,12 +71,12 @@ function TodayLine({ data, navigate, onOpen }) {
       </section>
     );
   }
-  const busy = hasMoney(payouts) || hasMoney(newDebts);
+  const busy = hasMoney(payouts) || hasMoney(newDebts) || hasMoney(receipts);
   return (
     <section className="ac-today-line">
       <div className="ac-today-info">
         <strong>اليوم لم يُقفل</strong>
-        <small>{busy ? `من الصندوق ${hasMoney(payouts) ? floatText(payouts) : '—'} • ديون ${hasMoney(newDebts) ? floatText(newDebts) : '—'}` : 'لا حركات بعد'}</small>
+        <small>{busy ? `من الصندوق ${hasMoney(payouts) ? floatText(payouts) : '—'} • ديون ${hasMoney(newDebts) ? floatText(newDebts) : '—'}${hasMoney(receipts) ? ` • وارد للصندوق ${floatText(receipts)}` : ''}` : 'لا حركات بعد'}</small>
       </div>
       <button type="button" className="ac-btn ac-btn-primary" onClick={() => navigate('/admin/accounts/new/daily_closing')}>إقفال</button>
     </section>
@@ -102,7 +133,7 @@ export default function Home() {
             <section className="ac-pills" aria-label="الأرصدة">
               <Pill label="لنا عند الزبائن" money={data.customers.total} onClick={() => navigate('/admin/accounts/parties?tab=customers')} />
               <Pill label="علينا للموردين" money={data.suppliers.total} onClick={() => navigate('/admin/accounts/parties?tab=suppliers')} />
-              <Pill label="على المؤجّر" money={data.landlord} onClick={() => navigate('/admin/accounts/parties?tab=landlord')} />
+              <Pill {...landlordPill(data.landlord)} onClick={() => navigate('/admin/accounts/landlord')} />
               <Pill label="رواتب متبقية" money={data.employees} onClick={() => navigate('/admin/accounts/parties?tab=employees')} />
             </section>
 
@@ -114,14 +145,7 @@ export default function Home() {
               </div>
             </section>
 
-            <Collapsible title="هذا الشهر">
-              {MONTH_ROWS.map(([ledger, label]) => (
-                <div className="ac-list-row" key={ledger}>
-                  <span>{label}</span>
-                  <MoneyPair money={{ USD: data.month.figures.USD[ledger] || 0, LBP: data.month.figures.LBP[ledger] || 0 }} />
-                </div>
-              ))}
-            </Collapsible>
+            <MonthKpis data={data} navigate={navigate} />
           </>
         )}
       </DataState>

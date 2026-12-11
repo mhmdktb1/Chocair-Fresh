@@ -349,3 +349,67 @@
 .ac-page-title > div:last-child:not(:first-child) { display: flex; align-items: center; gap: 6px; }
 .ac-preview-line-wrap { display: flex; flex-direction: column; gap: 8px; }
 .ac-tab-total { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 14px; font-size: 14px; }
+
+/* Charts */
+.ac-chart-box { display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 4px; }
+.ac-chart { width: 100%; height: auto; display: block; }
+.ac-chart-grid { stroke: #e2e8f0; stroke-width: 1; stroke-dasharray: 3 3; }
+.ac-chart-zero { stroke: #94a3b8; stroke-width: 1; }
+.ac-chart-axis { fill: #64748b; font-size: 9px; }
+.ac-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 4px 0; font-size: 12px; color: var(--ac-muted); }
+.ac-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ac-legend i, .ac-readout i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.ac-readout { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 10px; direction: rtl; background: #f8fafc; border-radius: 10px; font-size: 13px; }
+.ac-readout strong { width: 100%; }
+.ac-readout span { display: inline-flex; align-items: center; gap: 5px; }
+.ac-chart-hint { direction: rtl; text-align: center; color: var(--ac-muted); font-size: 12px; }
+.ac-hbars { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; }
+.ac-hbar { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 0; text-align: right; background: transparent; border: 0; }
+.ac-hbar-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.ac-hbar-track { display: block; height: 8px; background: #f1f5f9; border-radius: 6px; overflow: hidden; }
+.ac-hbar-track > span { display: block; height: 100%; border-radius: 6px; }
+.ac-spark { display: block; }
+.ac-spark-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--ac-muted); }
+
+/* KPIs and reports */
+.ac-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.ac-kpi { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 12px; text-align: right; background: #fff; border: 1px solid var(--ac-line); border-inline-start: 4px solid #94a3b8; border-radius: 14px; }
+.ac-kpi > span:first-child { color: var(--ac-muted); font-size: 13px; }
+.ac-kpi strong { font-size: 18px; overflow-wrap: anywhere; }
+.ac-kpi.is-sales { border-inline-start-color: #15803d; }
+.ac-kpi.is-purchases { border-inline-start-color: #ea580c; }
+.ac-kpi.is-expenses { border-inline-start-color: #dc2626; }
+.ac-kpi.is-profit { border-inline-start-color: #2563eb; }
+.ac-kpi.is-loss { border-inline-start-color: #b91c1c; background: #fef2f2; }
+.ac-kpi-foot { display: flex; align-items: center; justify-content: space-between; min-height: 16px; color: var(--ac-muted); font-size: 12px; }
+.ac-delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; }
+.ac-delta.is-up { color: var(--ac-green); }
+.ac-delta.is-down { color: var(--ac-red); }
+.ac-profit > header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 0; }
+.ac-profit-block { padding: 10px 0 4px; border-bottom: 1px solid #f1f5f9; }
+.ac-profit-block:last-child { border-bottom: 0; }
+.ac-profit-block.is-off { background: #f8fafc; }
+.ac-profit-block > .ac-hint { padding: 0 14px 10px; }
+.ac-profit-title { display: flex; align-items: center; justify-content: space-between; padding: 0 14px 4px; }
+.ac-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #e2e8f0; color: #475569; }
+.ac-badge.is-est { background: #fef3c7; color: #92400e; }
+.ac-badge.is-ok { background: #dcfce7; color: #166534; }
+.ac-badge.is-off { background: #e2e8f0; color: #64748b; }
+.ac-badge.is-tag { margin-inline-start: 4px; padding: 1px 8px; font-weight: 700; }
+.ac-report-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ac-range { display: inline-flex; align-items: center; gap: 4px; color: var(--ac-muted); font-size: 13px; }
+.ac-mini-seg button { min-height: 34px; font-size: 13px; }
+.ac-mini-seg { padding: 3px; }
+.ac-row-note { color: var(--ac-muted); font-size: 12px; font-weight: 400; }
+.ac-emp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #f1f5f9; }
+.ac-list-button { cursor: pointer; }
+
+/* History filters and landlord */
+.ac-search-bar { margin-bottom: 8px; }
+.ac-chip-x { display: inline-flex; align-items: center; gap: 4px; }
+.ac-form-inline { display: flex; flex-direction: column; gap: 12px; }
+.ac-actions-4 { grid-template-columns: repeat(4, 1fr); }
+.ac-landlord-hero { background: linear-gradient(135deg, #0f766e, #115e59); }
+.ac-landlord-hero.is-negative { background: linear-gradient(135deg, #b45309, #92400e); }
+.ac-landlord-hero .ac-money { font-size: 30px; }
+@media (min-width: 900px) { .ac-kpis { grid-template-columns: repeat(4, 1fr); } }

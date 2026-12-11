@@ -3,13 +3,14 @@ import { CURRENCIES, formatMinor } from '../utils/money.js';
 import { todayLocal } from '../utils/dates.js';
 import { fail, need, withLock } from '../utils/errors.js';
 import { buildOperation } from './operationBuilders.js';
-import { partyBalanceKey, partyBalances, toObjectId, treasuryMinor } from './balanceService.js';
+import { partyBalanceKey, partyBalances, landlordComponents, toObjectId, treasuryMinor } from './balanceService.js';
 import { presentOperation } from './presenters.js';
 import { audit } from './partyService.js';
+import { COMPONENT_LABEL, componentOf } from '../utils/landlord.js';
 
-const DEBT_LEDGERS = ['payable', 'receivable', 'landlord'];
-const DEBT_LABEL = { payable: 'الدين المستحق للمورّد', receivable: 'دين الزبون', landlord: 'المستحق على المؤجّر' };
-const REGISTER_LEDGERS = ['register_out', 'credit_sales'];
+const DEBT_LEDGERS = ['payable', 'receivable'];
+const DEBT_LABEL = { payable: 'الدين المستحق للمورّد', receivable: 'دين الزبون' };
+const REGISTER_LEDGERS = ['register_out', 'register_in', 'credit_sales'];
 
 const plain = (effects) => effects.map((e) => (e.toObject ? e.toObject() : e));
 const context = (excludeOpId = null) => ({ today: todayLocal(), excludeOpId });
@@ -61,6 +62,27 @@ const assertBalancesHold = async ({ effects, previousEffects = [], excludeOpId }
   }
 };
 
+// The landlord balance is signed, but what he owes us as loans / electricity can never go below zero.
+const assertLandlordHolds = async ({ effects, previousEffects = [], excludeOpId }) => {
+  const isLandlord = (e) => e.ledger === 'landlord' && e.party;
+  const touched = [...effects, ...previousEffects].filter(isLandlord);
+  if (!touched.length) return;
+  for (const partyId of new Set(touched.map((e) => String(e.party)))) {
+    const components = await landlordComponents(partyId, { excludeOpId });
+    effects.filter((e) => isLandlord(e) && String(e.party) === partyId).forEach((e) => {
+      components[e.currency][componentOf(e.category)] += e.amount;
+    });
+    for (const currency of CURRENCIES) {
+      for (const component of ['loan', 'electricity']) {
+        const value = components[currency][component];
+        if (value < 0) {
+          fail(`لا يمكن تنفيذ ذلك: رصيد «${COMPONENT_LABEL[component]}» للمؤجّر سيصبح سالباً (${formatMinor(value, currency)}). عدّل أو ألغِ السداد المرتبط أولاً.`, 409);
+        }
+      }
+    }
+  }
+};
+
 const warningsAfter = async () => {
   const treasury = await treasuryMinor();
   return CURRENCIES.filter((currency) => treasury[currency] < 0).map((currency) => (
@@ -85,6 +107,7 @@ const validate = async (built, { excludeOpId, previousEffects = [] } = {}) => {
   await assertDayOpen([...built.effects, ...previousEffects], excludeOpId);
   await assertClosingUnique(built, excludeOpId);
   await assertBalancesHold({ effects: built.effects, previousEffects, excludeOpId });
+  await assertLandlordHolds({ effects: built.effects, previousEffects, excludeOpId });
 };
 
 const toDocument = (built) => ({
@@ -167,6 +190,7 @@ export const voidOperation = (id, reason, user) => withLock(async () => {
   const previousEffects = plain(op.effects);
   await assertDayOpen(previousEffects, op._id);
   await assertBalancesHold({ effects: [], previousEffects, excludeOpId: op._id });
+  await assertLandlordHolds({ effects: [], previousEffects, excludeOpId: op._id });
   op.status = 'voided';
   op.voidedAt = new Date();
   op.voidedBy = user._id;
@@ -184,18 +208,43 @@ export const getOperation = async (id) => {
   return view;
 };
 
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SORTS = {
+  date_desc: { date: -1, createdAt: -1 },
+  date_asc: { date: 1, createdAt: 1 },
+  amount_desc: { amount: -1, date: -1 },
+  amount_asc: { amount: 1, date: -1 },
+};
+
 export const listOperations = async (query = {}) => {
   const filter = {};
   if (query.status === 'active' || query.status === 'voided') filter.status = query.status;
   if (query.type) filter.type = { $in: String(query.type).split(',') };
   if (query.partyId) filter.party = toObjectId(query.partyId);
-  if (query.from || query.to) {
-    filter.date = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
+  if (query.source === 'register' || query.source === 'treasury') filter['payload.source'] = query.source;
+  const range = (query.from || query.to)
+    ? { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) }
+    : null;
+  // Ledger / category filters follow the effect dates, so a report figure and its transactions always match.
+  if (query.ledger || query.category) {
+    filter.effects = {
+      $elemMatch: {
+        ...(query.ledger ? { ledger: { $in: String(query.ledger).split(',') } } : {}),
+        ...(query.category ? { category: String(query.category) } : {}),
+        ...(range ? { date: range } : {}),
+      },
+    };
+  } else if (range) {
+    filter.date = range;
+  }
+  if (query.q && String(query.q).trim()) {
+    const pattern = new RegExp(escapeRegex(String(query.q).trim().slice(0, 60)), 'i');
+    filter.$or = [{ summary: pattern }, { note: pattern }, { partyName: pattern }];
   }
   const limit = Math.min(Math.max(Number(query.limit) || 60, 1), 300);
   const skip = Math.max(Number(query.skip) || 0, 0);
   const [operations, total] = await Promise.all([
-    AccountingOperation.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(limit),
+    AccountingOperation.find(filter).sort(SORTS[query.sort] || SORTS.date_desc).skip(skip).limit(limit),
     AccountingOperation.countDocuments(filter),
   ]);
   return { total, operations: await present(operations) };

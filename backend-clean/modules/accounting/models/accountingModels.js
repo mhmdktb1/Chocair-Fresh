@@ -8,10 +8,11 @@ export const PARTY_TYPES = ['wholesale', 'supplier', 'customer', 'employee', 'ow
 export const LEDGERS = [
   'treasury', // cash in the treasury (signed)
   'register_out', // cash paid out of the daily register (counted back into daily sales)
+  'register_in', // cash that entered the register but is not a sale (subtracted from daily sales)
   'register_float', // fixed cash that stays in the register
   'payable', // what we owe a supplier / wholesale market
   'receivable', // what a customer owes us
-  'landlord', // what the landlord owes us
+  'landlord', // signed: positive = landlord owes us, negative = we owe the landlord
   'purchases',
   'sales',
   'credit_sales',
@@ -30,6 +31,9 @@ export const OPERATION_TYPES = [
   'owner_withdrawal',
   'landlord_take',
   'landlord_settle',
+  'landlord_offset',
+  'landlord_rent',
+  'electricity_bill',
   'daily_closing',
   'treasury_other',
   'register_float',
@@ -73,6 +77,7 @@ const operationSchema = new Schema({
   payload: { type: Schema.Types.Mixed, default: {} },
   effects: { type: [effectSchema], default: [] },
   clientId: { type: String },
+  accrualKey: { type: String },
   createdBy: { type: Schema.Types.ObjectId },
   createdByName: { type: String, default: '' },
   revisions: { type: [Schema.Types.Mixed], default: [] },
@@ -85,6 +90,8 @@ operationSchema.index({ type: 1, date: 1, status: 1 });
 operationSchema.index({ 'effects.ledger': 1, 'effects.party': 1 });
 operationSchema.index({ party: 1, date: -1 });
 operationSchema.index({ clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } });
+// One automatic accrual per key (e.g. rent:2026-12), even if it was later cancelled, so it can never be recreated twice.
+operationSchema.index({ accrualKey: 1 }, { unique: true, partialFilterExpression: { accrualKey: { $type: 'string' } } });
 
 const settingSchema = new Schema({
   key: { type: String, required: true, unique: true },

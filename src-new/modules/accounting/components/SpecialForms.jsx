@@ -23,7 +23,7 @@ function ClosingBreakdown({ closing }) {
   if (!closing) return null;
   return CURRENCIES.filter((currency) => {
     const row = closing[currency];
-    return row && (row.counted || row.float || row.payouts || row.newDebts || row.sales);
+    return row && (row.counted || row.float || row.payouts || row.newDebts || row.receipts || row.sales);
   }).map((currency) => {
     const row = closing[currency];
     return (
@@ -34,6 +34,7 @@ function ClosingBreakdown({ closing }) {
         <BreakdownRow label="تحصيل اليوم (يُحوَّل إلى الخزنة)" sign="=" strong>{formatMoney(row.collection, currency)}</BreakdownRow>
         <BreakdownRow label="مدفوع من الصندوق اليومي" sign="+">{formatMoney(row.payouts, currency)}</BreakdownRow>
         <BreakdownRow label="ديون زبائن جديدة" sign="+">{formatMoney(row.newDebts, currency)}</BreakdownRow>
+        {row.receipts > 0 && <BreakdownRow label="وارد للصندوق ليس من مبيعاتنا (مثل سداد المؤجّر)" sign="−">{formatMoney(row.receipts, currency)}</BreakdownRow>}
         <BreakdownRow label="مبيعات اليوم" sign="=" strong>{formatMoney(row.sales, currency)}</BreakdownRow>
       </section>
     );
@@ -90,7 +91,7 @@ function SnapshotTable({ snapshot }) {
         <h3>رأس المال الدفتري ({CURRENCY_LABEL[currency]})</h3>
         <BreakdownRow label="الخزنة">{formatMoney(row.treasury, currency)}</BreakdownRow>
         <BreakdownRow label="ديون الزبائن" sign="+">{formatMoney(row.receivables, currency)}</BreakdownRow>
-        <BreakdownRow label="المستحق على المؤجّر" sign="+">{formatMoney(row.landlord, currency)}</BreakdownRow>
+        <BreakdownRow label="رصيد المؤجّر (سالب = علينا له)" sign="+">{formatMoney(row.landlord, currency)}</BreakdownRow>
         <BreakdownRow label="قيمة المخزون" sign="+">{formatMoney(row.inventory, currency)}</BreakdownRow>
         <BreakdownRow label="ديون الموردين" sign="−">{formatMoney(row.payables, currency)}</BreakdownRow>
         <BreakdownRow label="رأس المال" sign="=" strong>{formatMoney(row.capital, currency)}</BreakdownRow>

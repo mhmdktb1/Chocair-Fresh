@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { AccountingOperation } from '../models/accountingModels.js';
 import { CURRENCIES, emptyMoney, toMajor } from '../utils/money.js';
 import { fail } from '../utils/errors.js';
+import { componentOf, emptyComponents } from '../utils/landlord.js';
 import { monthsBetween, monthOf } from '../utils/dates.js';
 
 export const toObjectId = (id) => {
@@ -73,11 +74,23 @@ export const registerFloatMinor = (options = {}) => ledgerMinor('register_float'
 
 // What happened in the daily register on one business date (excluding one operation when editing).
 export const registerDayMinor = async (date, excludeOpId) => {
-  const rows = await sumEffects({ ledgers: ['register_out', 'credit_sales'], date, excludeOpId });
+  const rows = await sumEffects({ ledgers: ['register_out', 'register_in', 'credit_sales'], date, excludeOpId });
   return {
     payouts: minorByCurrency(rows.filter((row) => row.ledger === 'register_out')),
+    receipts: minorByCurrency(rows.filter((row) => row.ledger === 'register_in')),
     newDebts: minorByCurrency(rows.filter((row) => row.ledger === 'credit_sales')),
   };
+};
+
+// Signed landlord balance split into its components (rent / loan / electricity / opening).
+export const landlordComponents = async (partyId, { excludeOpId, dateTo } = {}) => {
+  const result = { USD: emptyComponents(), LBP: emptyComponents() };
+  const rows = await sumEffects({ party: partyId, ledgers: ['landlord'], excludeOpId, dateTo, groupBy: ['category', 'currency'] });
+  rows.forEach((row) => {
+    result[row.currency][componentOf(row.category)] += row.total;
+    result[row.currency].net += row.total;
+  });
+  return result;
 };
 
 export const partyBalanceKey = (ledger, party, currency) => `${ledger}|${party}|${currency}`;

@@ -1,11 +1,12 @@
 import { createElement, useState } from 'react';
-import { ChartColumn, ClipboardCheck, History as HistoryIcon, House, LogOut, Menu, Plus, Store, Users, Vault } from 'lucide-react';
+import { ChartColumn, ClipboardCheck, History as HistoryIcon, House, Landmark, LogOut, Menu, Plus, Store, Users, Vault } from 'lucide-react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Sheet } from '../components/ui';
 import { AccountingDataProvider } from '../hooks/useAccountingData';
 import Capital from './Capital';
 import History from './History';
 import Home from './Home';
+import Landlord from './Landlord';
 import { NewOperationMenu, OperationScreen } from './NewOperation';
 import PartyDetail from './PartyDetail';
 import Parties from './Parties';
@@ -25,6 +26,7 @@ const MAIN_NAV = [
 
 const MORE_NAV = [
   { to: `${BASE}/reports`, label: 'التقارير', icon: ChartColumn },
+  { to: `${BASE}/landlord`, label: 'حساب المؤجّر', icon: Landmark },
   { to: `${BASE}/capital`, label: 'الجرد ورأس المال', icon: ClipboardCheck },
 ];
 
@@ -64,6 +66,7 @@ export default function AccountingApp() {
               <Route path="parties/:id" element={<PartyDetail />} />
               <Route path="treasury" element={<Treasury />} />
               <Route path="reports" element={<Reports />} />
+              <Route path="landlord" element={<Landlord />} />
               <Route path="capital" element={<Capital />} />
               <Route path="*" element={<Navigate to={BASE} replace />} />
             </Routes>

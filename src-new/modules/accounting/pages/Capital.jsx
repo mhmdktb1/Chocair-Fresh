@@ -8,7 +8,7 @@ import { CURRENCY_LABEL, dateLabel, formatMoney } from '../utils/format';
 const ROWS = [
   ['treasury', 'الخزنة'],
   ['receivables', 'ديون الزبائن'],
-  ['landlord', 'المستحق على المؤجّر'],
+  ['landlord', 'رصيد المؤجّر (سالب = علينا له)'],
   ['inventory', 'المخزون (من آخر جرد)'],
   ['payables', 'ديون الموردين (تُخصم)'],
   ['capital', 'رأس المال الدفتري'],

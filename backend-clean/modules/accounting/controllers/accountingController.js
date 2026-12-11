@@ -8,8 +8,10 @@ import {
   previewOperation,
   voidOperation,
 } from '../services/operationService.js';
-import { createParty, listParties, partyStatement, updateParty } from '../services/partyService.js';
+import { createParty, listParties, partyStatement, updateParty, audit } from '../services/partyService.js';
 import { getCapital, getOverview, getReport, getTreasury } from '../services/reportService.js';
+import { getAnalytics } from '../services/analyticsService.js';
+import { getLandlordAccount, saveLandlordSettings } from '../services/landlordService.js';
 
 const body = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
 
@@ -56,6 +58,19 @@ export const operations = {
 export const treasury = async (req, res) => res.json(await getTreasury({ limit: req.query.limit }));
 
 export const capital = async (req, res) => res.json(await getCapital());
+
+export const analytics = async (req, res) => {
+  const { from, to, group, compare } = req.query;
+  res.json(await getAnalytics({ from, to, group, compare: compare === '1' || compare === 'true' }));
+};
+
+export const landlord = {
+  account: async (req, res) => res.json(await getLandlordAccount()),
+  settings: async (req, res) => {
+    await saveLandlordSettings(body(req), req.user, audit);
+    res.json(await getLandlordAccount());
+  },
+};
 
 export const reports = async (req, res) => {
   const today = todayLocal();

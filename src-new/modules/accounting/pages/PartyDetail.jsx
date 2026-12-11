@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Pencil } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import OperationDetail from '../components/OperationDetail';
 import { Collapsible } from '../components/Collapsible';
 import { DataState, Isolated, MoneyPair, Sheet } from '../components/ui';
@@ -29,6 +29,8 @@ export default function PartyDetail() {
   const full = parties.data?.find((item) => item.id === id);
   const months = [...(data?.lines || []).reduce((map, line) => map.set(line.date.slice(0, 7), [...(map.get(line.date.slice(0, 7)) || []), line]), new Map())];
   const monthTitle = (month) => new Date(`${month}-01T00:00:00`).toLocaleDateString('ar-LB', { month: 'long', year: 'numeric' });
+
+  if (party?.type === 'landlord') return <Navigate to="/admin/accounts/landlord" replace />;
 
   return (
     <div className="ac-page">

@@ -1,5 +1,4 @@
-import { AccountingParty } from '../models/accountingModels.js';
-import { CURRENCIES, formatMinor, isCurrency, parseAmount, toMajor } from '../utils/money.js';
+import { CURRENCIES, formatMinor, toMajor } from '../utils/money.js';
 import { isValidDate } from '../utils/dates.js';
 import { fail, need } from '../utils/errors.js';
 import {
@@ -10,65 +9,26 @@ import {
   minorByCurrency,
   treasuryMinor,
 } from './balanceService.js';
+import {
+  base,
+  effect,
+  loadParty,
+  payout,
+  readAmount,
+  readCurrency,
+  readSource,
+  text,
+} from './builderKit.js';
+import { landlordBuilders } from './landlordService.js';
 
-const SOURCES = ['register', 'treasury'];
 const SUPPLIER_TYPES = ['wholesale', 'supplier'];
 const DEBT_LEDGER = { wholesale: 'payable', supplier: 'payable', customer: 'receivable', landlord: 'landlord' };
-
-const effect = (ledger, opType, currency, amount, date, party = null, category = '') => (
-  { ledger, opType, party, currency, amount, date, category }
-);
-
-const text = (value, max = 300) => String(value ?? '').trim().slice(0, max);
-
-const readCurrency = (body) => {
-  need(isCurrency(body.currency), 'اختر العملة (دولار أو ليرة)');
-  return body.currency;
-};
-
-const readAmount = (value, currency, label = 'المبلغ', { allowZero = false } = {}) => {
-  const minor = parseAmount(value, currency);
-  need(minor !== null, `${label} غير صالح`);
-  need(allowZero ? minor >= 0 : minor > 0, `${label} يجب أن يكون أكبر من صفر`);
-  return minor;
-};
-
-const readSource = (body) => {
-  need(SOURCES.includes(body.source), 'اختر مصدر المبلغ: الصندوق اليومي أو الخزنة');
-  return body.source;
-};
-
-// Cash paid from the register is added back into daily sales at closing; treasury cash is not.
-const payout = (source, opType, currency, amount, date, party, category = '') => (
-  source === 'register'
-    ? effect('register_out', opType, currency, amount, date, party, category)
-    : effect('treasury', opType, currency, -amount, date, party, category)
-);
-
-const loadParty = async (id, types) => {
-  need(id, 'اختر الطرف المعني');
-  const party = await AccountingParty.findById(id);
-  need(party, 'الطرف غير موجود', 404);
-  need(types.includes(party.type), 'هذا الطرف لا يناسب هذه العملية');
-  need(party.active, `«${party.name}» موقوف. فعّله أولاً من صفحة الأطراف`);
-  return party;
-};
 
 const checkOutstanding = async (party, ledger, currency, amount, ctx) => {
   const owed = await outstanding(party._id, ledger, currency, ctx.excludeOpId);
   need(owed > 0, `لا يوجد رصيد مستحق على «${party.name}» بهذه العملة`);
   need(amount <= owed, `المبلغ أكبر من المتبقي (${formatMinor(owed, currency)})`);
 };
-
-const base = (type, ctx, body, extra) => ({
-  type,
-  note: text(body.note),
-  party: null,
-  partyName: '',
-  currency: null,
-  amount: null,
-  ...extra,
-});
 
 const builders = {
   async purchase(body, ctx, date) {
@@ -211,43 +171,7 @@ const builders = {
     });
   },
 
-  async landlord_take(body, ctx, date) {
-    const party = await loadParty(body.partyId, ['landlord']);
-    const currency = readCurrency(body);
-    const amount = readAmount(body.amount, currency);
-    const source = readSource(body);
-    return base('landlord_take', ctx, body, {
-      summary: `أخذ ${party.name} مبلغاً`,
-      party: party._id,
-      partyName: party.name,
-      currency,
-      amount: toMajor(amount, currency),
-      payload: { partyId: String(party._id), currency, amount: toMajor(amount, currency), source },
-      effects: [
-        effect('landlord', 'landlord_take', currency, amount, date, party._id),
-        payout(source, 'landlord_take', currency, amount, date, party._id),
-      ],
-    });
-  },
-
-  async landlord_settle(body, ctx, date) {
-    const party = await loadParty(body.partyId, ['landlord']);
-    const currency = readCurrency(body);
-    const amount = readAmount(body.amount, currency);
-    await checkOutstanding(party, 'landlord', currency, amount, ctx);
-    return base('landlord_settle', ctx, body, {
-      summary: `تسوية من ${party.name}`,
-      party: party._id,
-      partyName: party.name,
-      currency,
-      amount: toMajor(amount, currency),
-      payload: { partyId: String(party._id), currency, amount: toMajor(amount, currency) },
-      effects: [
-        effect('landlord', 'landlord_settle', currency, -amount, date, party._id),
-        effect('treasury', 'landlord_settle', currency, amount, date, party._id),
-      ],
-    });
-  },
+  ...landlordBuilders,
 
   async treasury_other(body, ctx, date) {
     need(['in', 'out'].includes(body.direction), 'اختر إيداع أو سحب');
@@ -279,14 +203,16 @@ const builders = {
     }
     need(body.kind === 'party', 'اختر نوع الرصيد الافتتاحي');
     const party = await loadParty(body.partyId, Object.keys(DEBT_LEDGER));
+    // The landlord account is signed: "we_owe" records an opening amount we owe the landlord.
+    const weOwe = party.type === 'landlord' && body.direction === 'we_owe';
     return base('opening_balance', ctx, body, {
       summary: `رصيد افتتاحي: ${party.name}`,
       party: party._id,
       partyName: party.name,
       currency,
       amount: toMajor(amount, currency),
-      payload: { kind: 'party', partyId: String(party._id), currency, amount: toMajor(amount, currency) },
-      effects: [effect(DEBT_LEDGER[party.type], 'opening_balance', currency, amount, date, party._id, 'رصيد افتتاحي')],
+      payload: { kind: 'party', partyId: String(party._id), currency, amount: toMajor(amount, currency), direction: weOwe ? 'we_owe' : 'owes_us' },
+      effects: [effect(DEBT_LEDGER[party.type], 'opening_balance', currency, weOwe ? -amount : amount, date, party._id, party.type === 'landlord' ? 'opening' : 'رصيد افتتاحي')],
     });
   },
 
@@ -321,7 +247,7 @@ const builders = {
       need(!blank || floats[currency] === 0, `أدخل المبلغ المعدود في الصندوق بعملة ${currency === 'USD' ? 'الدولار' : 'الليرة'}`);
       const countedMinor = blank ? 0 : readAmount(raw, currency, 'المبلغ المعدود', { allowZero: true });
       const collection = countedMinor - floats[currency];
-      const sales = collection + day.payouts[currency] + day.newDebts[currency];
+      const sales = collection + day.payouts[currency] + day.newDebts[currency] - day.receipts[currency];
       need(sales >= 0, `مبيعات ${currency === 'USD' ? 'الدولار' : 'الليرة'} المحسوبة سالبة (${formatMinor(sales, currency)}). راجع المبلغ المعدود أو المدفوعات المسجلة`);
       counted[currency] = toMajor(countedMinor, currency);
       closing[currency] = {
@@ -329,6 +255,7 @@ const builders = {
         float: toMajor(floats[currency], currency),
         collection: toMajor(collection, currency),
         payouts: toMajor(day.payouts[currency], currency),
+        receipts: toMajor(day.receipts[currency], currency),
         newDebts: toMajor(day.newDebts[currency], currency),
         sales: toMajor(sales, currency),
       };
@@ -394,5 +321,5 @@ export const buildOperation = async (type, body, ctx) => {
   need(isValidDate(date), 'التاريخ غير صالح');
   need(date <= ctx.today, 'لا يمكن تسجيل عملية بتاريخ مستقبلي');
   const built = await builder(input, ctx, date);
-  return { ...built, date };
+  return { ...built, date: built.fixedDate || date };
 };

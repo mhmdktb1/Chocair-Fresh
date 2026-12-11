@@ -2,7 +2,9 @@ import express from 'express';
 import asyncHandler from 'express-async-handler';
 import { accountingAccess } from '../middleware/accountingAccessMiddleware.js';
 import {
+  analytics,
   capital,
+  landlord,
   operations,
   overview,
   parties,
@@ -31,5 +33,8 @@ router.post('/operations/:id/void', asyncHandler(operations.void));
 router.get('/treasury', asyncHandler(treasury));
 router.get('/capital', asyncHandler(capital));
 router.get('/reports', asyncHandler(reports));
+router.get('/analytics', asyncHandler(analytics));
+router.get('/landlord', asyncHandler(landlord.account));
+router.put('/landlord/settings', asyncHandler(landlord.settings));
 
 export default router;

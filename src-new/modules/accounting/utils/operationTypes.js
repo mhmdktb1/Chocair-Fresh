@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Banknote,
   BookUser,
   CalendarCheck,
@@ -12,6 +13,7 @@ import {
   UserRound,
   Vault,
   Wallet,
+  Zap,
 } from 'lucide-react';
 import { formatMoney } from './format';
 
@@ -23,8 +25,11 @@ export const OPERATIONS = {
   expense: { label: 'مصروف', hint: 'كهرباء، نقل، أكياس...', icon: Receipt, tone: 'red' },
   employee_payment: { label: 'دفعة موظف', hint: 'راتب أو سلفة', icon: UserRound, tone: 'purple', parties: ['employee'] },
   owner_withdrawal: { label: 'سحب مالك', hint: 'أنس، يوسف وغيرهم', icon: Banknote, tone: 'red', parties: ['owner'] },
-  landlord_take: { label: 'أخذ المؤجّر مبلغاً', hint: 'يُسجَّل كمستحق عليه', icon: Landmark, tone: 'slate', parties: ['landlord'] },
-  landlord_settle: { label: 'تسوية من المؤجّر', hint: 'أرجع المؤجّر مبلغاً', icon: Landmark, tone: 'green', parties: ['landlord'] },
+  landlord_take: { label: 'إعطاء المؤجّر مبلغاً', hint: 'قرض أو دفعة من الإيجار', icon: Landmark, tone: 'slate', parties: ['landlord'] },
+  landlord_settle: { label: 'استلام من المؤجّر', hint: 'سدّد المؤجّر جزءاً من حسابه', icon: Landmark, tone: 'green', parties: ['landlord'] },
+  electricity_bill: { label: 'فاتورة الكهرباء', hint: 'تُقسَّم بيننا وبين المؤجّر', icon: Zap, tone: 'orange' },
+  landlord_offset: { label: 'مقاصة مع الإيجار', hint: 'خصم دين المؤجّر من الإيجار', icon: ArrowLeftRight, tone: 'slate', parties: ['landlord'] },
+  landlord_rent: { label: 'إيجار شهري', hint: 'يُسجَّل تلقائياً أول كل شهر', icon: Landmark, tone: 'slate', parties: ['landlord'], system: true },
   daily_closing: { label: 'إقفال اليوم', hint: 'عدّ الصندوق وتحويله للخزنة', icon: CalendarCheck, tone: 'green' },
   treasury_other: { label: 'حركة أخرى للخزنة', hint: 'إيداع أو سحب بسبب خاص', icon: Vault, tone: 'slate' },
   register_float: { label: 'العهدة الثابتة', hint: 'المبلغ الذي يبقى في الصندوق', icon: Coins, tone: 'slate' },
@@ -42,8 +47,11 @@ export const SHORT_LABEL = {
   expense: 'مصروف',
   employee_payment: 'دفعة موظف',
   owner_withdrawal: 'سحب مالك',
-  landlord_take: 'المؤجّر أخذ',
-  landlord_settle: 'المؤجّر سدّد',
+  landlord_take: 'إعطاء المؤجّر',
+  landlord_settle: 'استلام من المؤجّر',
+  electricity_bill: 'كهرباء',
+  landlord_offset: 'مقاصة',
+  landlord_rent: 'إيجار',
   daily_closing: 'إقفال اليوم',
   treasury_other: 'حركة للخزنة',
   register_float: 'العهدة',
@@ -53,7 +61,8 @@ export const SHORT_LABEL = {
 
 export const NEW_GROUPS = [
   { title: 'العمليات اليومية', types: ['purchase', 'supplier_payment', 'customer_debt', 'customer_payment', 'expense'] },
-  { title: 'الأشخاص', types: ['employee_payment', 'owner_withdrawal', 'landlord_take', 'landlord_settle'] },
+  { title: 'الأشخاص', types: ['employee_payment',   'owner_withdrawal'] },
+    { title: 'المؤجّر والكهرباء', types: ['landlord_take', 'landlord_settle', 'electricity_bill', 'landlord_offset'] },
 ];
 
 export const MORE_OPERATIONS = ['daily_closing', 'treasury_other', 'register_float', 'opening_balance', 'stocktake'];
@@ -63,7 +72,8 @@ export const HISTORY_FILTERS = [
   { id: 'purchases', label: 'المشتريات', types: 'purchase,supplier_payment' },
   { id: 'sales', label: 'المبيعات والديون', types: 'customer_debt,customer_payment,daily_closing' },
   { id: 'expenses', label: 'المصاريف', types: 'expense' },
-  { id: 'people', label: 'الأشخاص', types: 'employee_payment,owner_withdrawal,landlord_take,landlord_settle' },
+  { id: 'people', label: 'الأشخاص', types: 'employee_payment,owner_withdrawal' },
+  { id: 'landlord', label: 'المؤجّر', types: 'landlord_take,landlord_settle,landlord_offset,landlord_rent,electricity_bill' },
   { id: 'cash', label: 'الخزنة', types: 'treasury_other,register_float,opening_balance,stocktake' },
 ];
 
@@ -91,7 +101,7 @@ export const PARTY_ACTIONS = {
   customer: [{ type: 'customer_payment', label: 'تحصيل' }, { type: 'customer_debt', label: 'دين جديد' }],
   employee: [{ type: 'employee_payment', label: 'دفعة' }],
   owner: [{ type: 'owner_withdrawal', label: 'سحب' }],
-  landlord: [{ type: 'landlord_take', label: 'أخذ مبلغاً' }, { type: 'landlord_settle', label: 'تسوية' }],
+  landlord: [{ type: 'landlord_take', label: 'إعطاء مبلغ' }, { type: 'landlord_settle', label: 'استلام مبلغ' }],
 };
 
 export const BALANCE_LABEL = {

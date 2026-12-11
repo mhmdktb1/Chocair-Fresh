@@ -211,7 +211,7 @@ export const partyStatement = async (id) => {
       .forEach((e) => {
         lines.push({
           opId: String(op._id),
-          date: op.date,
+          date: e.date || op.date,
           order: op.createdAt?.getTime?.() || 0,
           type: op.type,
           summary: op.summary,
