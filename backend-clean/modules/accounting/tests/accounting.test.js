@@ -8,7 +8,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import app from '../../../server.js';
 import * as accountingModels from '../models/accountingModels.js';
-import { addDays, todayLocal } from '../utils/dates.js';
+import { addDays, monthOf, monthRange, todayLocal } from '../utils/dates.js';
 
 jest.setTimeout(90000);
 
@@ -279,4 +279,54 @@ describe('periodic stocktake and reports', () => {
     const models = Object.values(accountingModels).filter((value) => value?.collection);
     expect(models.every((m) => m.collection.name.startsWith('accounting_'))).toBe(true);
   });
+
+  describe('accounting reset', () => {
+    const nextMonth = monthOf(addDays(monthRange(monthOf(today)).to, 1));
+
+    it('requires an administrator and explicit confirmation without deleting records', async () => {
+      const before = await accountingModels.AccountingOperation.countDocuments();
+      await request(app).post('/api/accounting/reset').send({ confirmation: 'حذف الحسابات' }).expect(401);
+      await request(app).post('/api/accounting/reset').set('Authorization', `Bearer ${shopperToken}`).send({ confirmation: 'حذف الحسابات' }).expect(401);
+      await rejected(call('post', '/reset', { confirmation: 'wrong' }), 400);
+      expect(await accountingModels.AccountingOperation.countDocuments()).toBe(before);
+    });
+
+    it('clears accounting data, restores defaults, and preserves settings and store data', async () => {
+      await ok(call('put', '/landlord/settings', { rentAmount: 300, rentFrom: monthOf(today), electricityShopPct: 65 }), 200);
+      await ok(call('patch', `/parties/${ids.yousef}`, { name: 'اسم تجريبي' }), 200);
+      const auditCount = await accountingModels.AccountingAuditLog.countDocuments();
+      const result = await ok(call('post', '/reset', { confirmation: 'حذف الحسابات' }), 200);
+      expect(result.nextRentMonth).toBe(nextMonth);
+      expect(await accountingModels.AccountingOperation.countDocuments()).toBe(0);
+      const parties = (await call('get', '/parties?includeInactive=true')).body;
+      expect(parties.map((item) => item.name).sort()).toEqual(['أنس', 'يوسف', 'المؤجّر'].sort());
+      const state = await overview();
+      expect(state.treasury).toEqual({ USD: 0, LBP: 0 });
+      expect(state.float).toEqual({ USD: 0, LBP: 0 });
+      expect(state.customers.total).toEqual({ USD: 0, LBP: 0 });
+      expect(state.landlord).toEqual({ USD: 0, LBP: 0 });
+      const landlord = (await call('get', '/landlord')).body;
+      expect(landlord.settings).toMatchObject({ rentAmount: 300, electricityShopPct: 65, accrueFrom: nextMonth });
+      expect(await accountingModels.AccountingOperation.countDocuments()).toBe(0);
+      expect(await accountingModels.AccountingAuditLog.countDocuments()).toBeGreaterThan(auditCount);
+      expect(await mongoose.connection.collection('orders').countDocuments()).toBe(1);
+      expect(await mongoose.connection.collection('users').countDocuments()).toBe(2);
+    });
+
+    it('resumes automatic rent once next month arrives', async () => {
+      jest.useFakeTimers({
+        doNotFake: ['hrtime', 'nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'queueMicrotask'],
+      });
+      try {
+        jest.setSystemTime(new Date(`${nextMonth}-01T12:00:00Z`));
+        const landlord = (await call('get', '/landlord')).body;
+        expect(landlord.balance.USD.rent).toBe(-300);
+        await call('get', '/landlord');
+        expect(await accountingModels.AccountingOperation.countDocuments({ type: 'landlord_rent' })).toBe(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
 });

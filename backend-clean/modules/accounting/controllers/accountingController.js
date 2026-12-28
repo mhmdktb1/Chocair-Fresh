@@ -12,6 +12,8 @@ import { createParty, listParties, partyStatement, updateParty, audit } from '..
 import { getCapital, getOverview, getReport, getTreasury } from '../services/reportService.js';
 import { getAnalytics } from '../services/analyticsService.js';
 import { getLandlordAccount, saveLandlordSettings } from '../services/landlordService.js';
+import { getSummary } from '../services/summaryService.js';
+import { resetAccounting } from '../services/resetService.js';
 
 const body = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
 
@@ -63,6 +65,12 @@ export const analytics = async (req, res) => {
   const { from, to, group, compare } = req.query;
   res.json(await getAnalytics({ from, to, group, compare: compare === '1' || compare === 'true' }));
 };
+
+export const summary = async (req, res) => res.json(await getSummary({
+  section: req.params.section, from: req.query.from, to: req.query.to,
+}));
+
+export const reset = async (req, res) => res.json(await resetAccounting(body(req).confirmation, req.user));
 
 export const landlord = {
   account: async (req, res) => res.json(await getLandlordAccount()),

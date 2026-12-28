@@ -203,12 +203,11 @@ const Checkout = () => {
     }
   }, [user]);
 
-  // Consolidate user's saved addresses, profile location, and recent order locations into saved chips
+  // Only account-saved addresses are selectable as saved checkout locations.
   const combinedSavedAddresses = useMemo(() => {
     const list = [];
     const seen = new Set();
 
-    // 1. User profile addresses
     if (user?.addresses && Array.isArray(user.addresses)) {
       user.addresses.forEach((a, idx) => {
         const addrText = (a.address || '').trim();
@@ -225,43 +224,6 @@ const Checkout = () => {
           });
         }
       });
-    }
-
-    // 2. User profile primary location (if not already in addresses)
-    if (user?.location && typeof user.location === 'string') {
-      const locText = user.location.trim();
-      if (locText && locText !== 'Unknown' && !seen.has(locText.toLowerCase())) {
-        seen.add(locText.toLowerCase());
-        list.push({
-          id: 'user-profile-location',
-          label: 'Saved Location',
-          address: locText,
-          notes: '',
-        });
-      }
-    }
-
-    // 3. Local storage saved addresses (from previous orders)
-    try {
-      const localAddrs = JSON.parse(localStorage.getItem('cf_recent_addresses') || '[]');
-      if (Array.isArray(localAddrs)) {
-        localAddrs.forEach((la, idx) => {
-          const addrText = (typeof la === 'string' ? la : la?.address || '').trim();
-          if (addrText && !seen.has(addrText.toLowerCase())) {
-            seen.add(addrText.toLowerCase());
-            list.push({
-              id: `local-addr-${idx}`,
-              label: (typeof la === 'object' && la?.label) || 'Recent Address',
-              address: addrText,
-              lat: (typeof la === 'object' && la?.lat != null) ? Number(la.lat) : undefined,
-              lng: (typeof la === 'object' && la?.lng != null) ? Number(la.lng) : undefined,
-              notes: (typeof la === 'object' && la?.notes) || '',
-            });
-          }
-        });
-      }
-    } catch {
-      // ignore
     }
 
     return list;
@@ -436,29 +398,8 @@ const Checkout = () => {
       checkoutVerification.current = null;
       localStorage.removeItem('cf_checkout_request_id');
 
-      // Save the location the user entered to be remembered for future checkouts
+      // Save authenticated customers' delivery locations to their account for future checkouts.
       const cleanLabel = formData.building?.trim() || (formData.address ? formData.address.split(',')[0].trim() : 'Saved Address');
-      try {
-        const existingLocal = JSON.parse(localStorage.getItem('cf_recent_addresses') || '[]');
-        const filtered = Array.isArray(existingLocal)
-          ? existingLocal.filter(item => {
-              const text = typeof item === 'string' ? item : item?.address;
-              return text && text.trim().toLowerCase() !== formData.address.trim().toLowerCase();
-            })
-          : [];
-        const newEntry = {
-          label: cleanLabel,
-          address: formData.address,
-          lat: formData.lat != null ? Number(formData.lat) : undefined,
-          lng: formData.lng != null ? Number(formData.lng) : undefined,
-          notes: formData.additionalInfo || '',
-          date: Date.now(),
-        };
-        const updatedLocal = [newEntry, ...filtered].slice(0, 5);
-        localStorage.setItem('cf_recent_addresses', JSON.stringify(updatedLocal));
-      } catch (e) {
-        console.warn('Could not save recent address to localStorage', e);
-      }
 
       // If user is authenticated, also persist to their profile in backend
       if (activeUser) {

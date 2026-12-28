@@ -124,6 +124,7 @@ export default function Landlord() {
             ))}
 
             <Collapsible title="إعدادات الإيجار والكهرباء" summary={data.settings.rentAmount ? formatMoney(data.settings.rentAmount, data.settings.currency) : 'غير مفعّل'} defaultOpen={!data.settings.rentStart}>
+              {data.settings.accrueFrom && <p className="ac-hint">بعد إعادة ضبط الحسابات، يبدأ احتساب الإيجار من <bdi dir="ltr">{data.settings.accrueFrom}</bdi>.</p>}
               <SettingsForm settings={data.settings} hasHistory={data.settings.rentHistory.length > 0} />
             </Collapsible>
 

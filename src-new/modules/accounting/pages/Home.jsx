@@ -25,10 +25,10 @@ function MonthKpis({ data, navigate }) {
   if (!month) return null;
   const spark = data.sparkline?.[code]?.map((point) => point.value) || [];
   const tiles = [
-    ['المبيعات', month.sales, 'is-sales'],
-    ['المشتريات', month.purchases, 'is-purchases'],
-    ['المصاريف', month.expenses, 'is-expenses'],
-    ['النتيجة التقديرية', month.profit, month.profit < 0 ? 'is-loss' : 'is-profit'],
+    ['المبيعات', month.sales, 'is-sales', 'sales'],
+    ['المشتريات', month.purchases, 'is-purchases', 'purchases'],
+    ['المصاريف', month.expenses, 'is-expenses', 'reports'],
+    ['النتيجة التقديرية', month.profit, month.profit < 0 ? 'is-loss' : 'is-profit', 'reports'],
   ];
   return (
     <section className="ac-section">
@@ -36,8 +36,8 @@ function MonthKpis({ data, navigate }) {
       {month.hasData ? (
         <>
           <div className="ac-kpis">
-            {tiles.map(([label, value, tone]) => (
-              <button type="button" key={label} className={`ac-kpi ${tone}`} onClick={() => navigate('/admin/accounts/reports')}>
+            {tiles.map(([label, value, tone, path]) => (
+              <button type="button" key={label} className={`ac-kpi ${tone}`} onClick={() => navigate(`/admin/accounts/${path}`)}>
                 <span>{label}</span>
                 <strong className="ac-money">{formatMoney(value, code)}</strong>
               </button>
@@ -131,7 +131,7 @@ export default function Home() {
             </section>
 
             <section className="ac-pills" aria-label="الأرصدة">
-              <Pill label="لنا عند الزبائن" money={data.customers.total} onClick={() => navigate('/admin/accounts/parties?tab=customers')} />
+              <Pill label="لنا عند الزبائن" money={data.customers.total} onClick={() => navigate('/admin/accounts/customers')} />
               <Pill label="علينا للموردين" money={data.suppliers.total} onClick={() => navigate('/admin/accounts/parties?tab=suppliers')} />
               <Pill {...landlordPill(data.landlord)} onClick={() => navigate('/admin/accounts/landlord')} />
               <Pill label="رواتب متبقية" money={data.employees} onClick={() => navigate('/admin/accounts/parties?tab=employees')} />

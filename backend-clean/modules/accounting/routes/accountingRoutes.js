@@ -9,6 +9,8 @@ import {
   overview,
   parties,
   reports,
+  reset,
+  summary,
   treasury,
 } from '../controllers/accountingController.js';
 
@@ -34,6 +36,8 @@ router.get('/treasury', asyncHandler(treasury));
 router.get('/capital', asyncHandler(capital));
 router.get('/reports', asyncHandler(reports));
 router.get('/analytics', asyncHandler(analytics));
+router.get('/summaries/:section', asyncHandler(summary));
+router.post('/reset', asyncHandler(reset));
 router.get('/landlord', asyncHandler(landlord.account));
 router.put('/landlord/settings', asyncHandler(landlord.settings));
 

@@ -28,6 +28,17 @@ const loadLandlord = async (body) => (
 let ensuredKey = null;
 let settingsVersion = 0;
 
+export const invalidateRentAccrualCache = () => {
+  settingsVersion += 1;
+  ensuredKey = null;
+};
+
+export const rentAccrualMonths = (settings, current) => {
+  if (!settings.rentHistory.length) return [];
+  const first = [settings.rentHistory[0].from, settings.accrueFrom].filter(Boolean).sort().at(-1);
+  return first <= current ? monthsBetween(first, current) : [];
+};
+
 // Rent is a monthly accrual: expense + amount we owe the landlord, created once per month even if unpaid.
 const ensureRent = async () => {
   const settings = await getLandlordSettings();
@@ -35,8 +46,7 @@ const ensureRent = async () => {
   const landlord = await findLandlord();
   if (!landlord) return;
   const current = monthOf(todayLocal());
-  const first = settings.rentHistory[0].from;
-  const months = first <= current ? monthsBetween(first, current) : [];
+  const months = rentAccrualMonths(settings, current);
   if (!months.length) return;
   const keys = months.map((month) => `rent:${month}`);
   const existing = new Set((await AccountingOperation.find({ accrualKey: { $in: keys } }).select('accrualKey').lean()).map((op) => op.accrualKey));
@@ -87,6 +97,7 @@ const presentSettings = (settings) => {
     rentHistory: history,
     rentStart: history[0]?.from || null,
     rentAmount: rentFor({ rentHistory: settings.rentHistory }, current) ? toMajor(rentFor(settings, current), settings.currency) : null,
+    accrueFrom: settings.accrueFrom || null,
   };
 };
 
@@ -118,8 +129,7 @@ export const saveLandlordSettings = (body, user, audit) => withLock(async () => 
     if (accrued.length) note = 'الأشهر المسجلة سابقاً لم تتغير. لتصحيح شهر محدد افتحه من السجل وعدّل مبلغه.';
   }
   await AccountingSetting.updateOne({ key: SETTINGS_KEY }, { $set: { value: settings } }, { upsert: true });
-  settingsVersion += 1;
-  ensuredKey = null;
+  invalidateRentAccrualCache();
   await ensureRent();
   ensuredKey = `${todayLocal()}|${settingsVersion}`;
   await audit(user, 'landlord.settings', 'setting', SETTINGS_KEY, { pct: settings.electricityShopPct });

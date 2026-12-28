@@ -39,6 +39,7 @@ The user records **one operation** (purchase, supplier payment, customer debt, .
 - A closed day is frozen: register payouts, register receipts and customer debts for that date are rejected until the closing is cancelled.
 - Editing replaces the operation in place and keeps the previous version in `revisions`. Cancelling marks it `voided` (kept in history, excluded from balances).
 - Writes are serialized and idempotent (`clientId`), so double taps never double-count.
+- Admins can reset accounting via `POST /reset` with the explicit confirmation phrase shown in the UI. It permanently deletes all accounting operations and added parties, restores the default owners and landlord, retains the audit log and rent/electricity settings, and resumes rent accrual the following month. Store orders and user accounts are untouched. A failed reset may be partial and must be inspected before retrying.
 
 ## Landlord account (signed, two-way)
 
@@ -53,6 +54,7 @@ The user records **one operation** (purchase, supplier payment, customer debt, .
 - `GET /analytics?from&to&group&compare` aggregates the same effects (never separate counters) per currency: sales, purchases, expenses, cash, landlord, employees, plus a daily/weekly/monthly series and the previous equal-length period. `GET /operations` supports drill-down filters (`type`, `ledger`, `category`, `source`, `partyId`, `q`, `sort`).
 - **Estimated profit** = closed-day sales - purchases (a proxy for cost of goods) - operating costs (expenses incl. rent and the electricity share, plus accrued salaries). It is always labelled an estimate.
 - **Inventory-adjusted profit** is shown only when stocktakes exist exactly at `from - 1` and `to`: COGS = opening inventory + purchases - closing inventory.
+- `GET /summaries/:section?from&to` supplies the Arabic daily summaries (`customers`, `purchases`, `sales`, `treasury`, `landlord`). Activity totals use the selected period; outstanding debts and closing balances include prior activity through `to`. Electricity is attributed to the bill month, as in the landlord ledger. The landlord's separately labelled current balance is not restricted to the period.
 - Owner withdrawals and landlord loans are never expenses. Credit sales count only for closed days.
 
 ## Layout

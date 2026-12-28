@@ -1,5 +1,5 @@
 import { createElement, useState } from 'react';
-import { ChartColumn, ClipboardCheck, History as HistoryIcon, House, Landmark, LogOut, Menu, Plus, Store, Users, Vault } from 'lucide-react';
+import { ChartColumn, ClipboardCheck, History as HistoryIcon, House, Landmark, LogOut, Menu, Plus, RotateCcw, ShoppingCart, Store, TrendingUp, Users, Vault } from 'lucide-react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Sheet } from '../components/ui';
 import { AccountingDataProvider } from '../hooks/useAccountingData';
@@ -11,7 +11,9 @@ import { NewOperationMenu, OperationScreen } from './NewOperation';
 import PartyDetail from './PartyDetail';
 import Parties from './Parties';
 import Reports from './Reports';
+import Reset from './Reset';
 import Treasury from './Treasury';
+import Summaries from './Summaries';
 import './AccountingApp.css';
 
 const BASE = '/admin/accounts';
@@ -25,9 +27,13 @@ const MAIN_NAV = [
 ];
 
 const MORE_NAV = [
+  { to: `${BASE}/customers`, label: 'ديون الزبائن', icon: Users },
+  { to: `${BASE}/purchases`, label: 'المشتريات', icon: ShoppingCart },
+  { to: `${BASE}/sales`, label: 'المبيعات', icon: TrendingUp },
   { to: `${BASE}/reports`, label: 'التقارير', icon: ChartColumn },
   { to: `${BASE}/landlord`, label: 'حساب المؤجّر', icon: Landmark },
   { to: `${BASE}/capital`, label: 'الجرد ورأس المال', icon: ClipboardCheck },
+  { to: `${BASE}/reset`, label: 'إعادة ضبط الحسابات', icon: RotateCcw },
 ];
 
 const navClass = ({ isActive }) => `ac-nav-item ${isActive ? 'is-active' : ''}`;
@@ -64,10 +70,16 @@ export default function AccountingApp() {
               <Route path="history" element={<History />} />
               <Route path="parties" element={<Parties />} />
               <Route path="parties/:id" element={<PartyDetail />} />
-              <Route path="treasury" element={<Treasury />} />
+              <Route path="customers" element={<Summaries key="customers" section="customers" />} />
+              <Route path="purchases" element={<Summaries key="purchases" section="purchases" />} />
+              <Route path="sales" element={<Summaries key="sales" section="sales" />} />
+              <Route path="treasury" element={<Summaries key="treasury" section="treasury" />} />
+              <Route path="treasury/manage" element={<Treasury />} />
               <Route path="reports" element={<Reports />} />
-              <Route path="landlord" element={<Landlord />} />
+              <Route path="landlord" element={<Summaries key="landlord" section="landlord" />} />
+              <Route path="landlord/manage" element={<Landlord />} />
               <Route path="capital" element={<Capital />} />
+              <Route path="reset" element={<Reset />} />
               <Route path="*" element={<Navigate to={BASE} replace />} />
             </Routes>
           </main>

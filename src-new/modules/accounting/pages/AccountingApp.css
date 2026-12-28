@@ -96,6 +96,15 @@
 .ac-list-row:last-child { border-bottom: 0; }
 .ac-list-row.is-strong { background: var(--ac-green-soft); font-weight: 800; }
 .ac-list-button:active { background: #f8fafc; }
+.ac-summary-search { display: flex; flex-direction: column; gap: 5px; color: var(--ac-muted); font-size: 13px; font-weight: 700; }
+.ac-summary-day { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 14px; text-align: right; background: transparent; border: 0; border-bottom: 1px solid var(--ac-line); }
+.ac-summary-day > span, .ac-summary-detail > span, .ac-summary-trend { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ac-summary-day small, .ac-summary-detail small, .ac-summary-trend small { color: var(--ac-muted); font-size: 12px; }
+.ac-summary-values { align-items: flex-end; text-align: left; }
+.ac-summary-values small { overflow-wrap: anywhere; }
+.ac-summary-detail .ac-money { white-space: normal; text-align: left; }
+.ac-summary-trend { gap: 8px; padding: 14px; }
+.ac-reset-info { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
 
 /* ---------- buttons ---------- */
 .ac-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; font-weight: 800; }

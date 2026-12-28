@@ -24,16 +24,17 @@ const LEDGER_OF = {
 
 const keyOf = (name) => name.trim().toLowerCase().replace(/\s+/g, ' ');
 
+const DEFAULT_PARTIES = [
+  { type: 'owner', name: 'أنس' },
+  { type: 'owner', name: 'يوسف' },
+  { type: 'landlord', name: 'المؤجّر' },
+];
+
 let seedPromise;
 const seedDefaults = async () => {
   const seeded = await AccountingSetting.findOne({ key: 'seed_v1' });
   if (seeded) return;
-  const defaults = [
-    { type: 'owner', name: 'أنس' },
-    { type: 'owner', name: 'يوسف' },
-    { type: 'landlord', name: 'المؤجّر' },
-  ];
-  for (const party of defaults) {
+  for (const party of DEFAULT_PARTIES) {
     await AccountingParty.updateOne(
       { type: party.type, nameKey: keyOf(party.name) },
       { $setOnInsert: { ...party, nameKey: keyOf(party.name) } },
@@ -54,6 +55,21 @@ export const ensureSeedData = () => {
 };
 
 export const resetSeedCache = () => { seedPromise = null; };
+
+export const restoreDefaultParties = async () => {
+  const defaults = DEFAULT_PARTIES.map((party) => ({ ...party, nameKey: keyOf(party.name) }));
+  const removed = await AccountingParty.deleteMany({
+    $nor: defaults.map(({ type, nameKey }) => ({ type, nameKey })),
+  });
+  for (const party of defaults) {
+    await AccountingParty.updateOne(
+      { type: party.type, nameKey: party.nameKey },
+      { $set: { ...party, active: true, phone: '', notes: '' } },
+      { upsert: true },
+    );
+  }
+  return removed.deletedCount;
+};
 
 export const audit = async (user, action, entity, entityId, details = {}) => {
   await AccountingAuditLog.create({

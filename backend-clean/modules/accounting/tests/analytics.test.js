@@ -123,6 +123,38 @@ describe('a complete month of real operations', () => {
     expect(lastBucket.landlordBalance).toBe(-460);
   });
 
+  it('provides date-bound summaries and complete daily drill-down without counting settlements as sales or purchases', async () => {
+    const summary = async (section, from = m1Range.from, to = m1Range.to) => {
+      const response = await call('get', `/summaries/${section}?from=${from}&to=${to}`);
+      expect(response.status).toBe(200);
+      return response.body;
+    };
+    const purchases = await summary('purchases');
+    expect(purchases.report.byCurrency.USD.purchases.total).toBe(750);
+    expect(purchases.days.find((day) => day.date === m1Day(5)).entries).toHaveLength(2);
+    expect(purchases.days.flatMap((day) => day.entries).map((entry) => entry.type)).toEqual(['purchase', 'purchase', 'purchase']);
+
+    const sales = await summary('sales');
+    expect(sales.report.byCurrency.USD.totals).toMatchObject({ sales: 2600, creditSales: 100 });
+    expect(sales.days.flatMap((day) => day.entries).map((entry) => entry.type)).not.toContain('customer_payment');
+    expect(sales.days.find((day) => day.date === m1Day(5)).entries.map((entry) => entry.type)).toContain('customer_debt');
+
+    const beforePayment = await summary('customers', m1Day(5), m1Day(5));
+    expect(beforePayment.report.byCurrency.USD.customers.outstanding).toEqual([expect.objectContaining({ id: ids.customer, total: 100 })]);
+    expect((await summary('customers')).report.byCurrency.USD.customers.outstanding).toEqual([]);
+
+    const treasury = await summary('treasury');
+    expect(treasury.report.byCurrency.USD.cash).toMatchObject({ treasuryIn: 2400, treasuryOut: 720, treasuryClosing: 6680 });
+    expect(treasury.days.find((day) => day.date === m1Day(10)).entries.map((entry) => entry.type)).toContain('customer_payment');
+
+    const landlord = await summary('landlord');
+    expect(landlord.landlordTotals.USD).toMatchObject({ rentAccrued: 500, electricityTotal: 100, electricityShare: 40 });
+    expect(landlord.days.find((day) => day.date === m1Day(1)).entries.map((entry) => entry.type)).toContain('electricity_bill');
+    expect(landlord.report.byCurrency.USD.landlord.closing).toBe(-460);
+    expect(landlord.landlordOwed.USD).toEqual({ owesUs: 40, weOwe: 500 });
+    expect((await call('get', `/summaries/sales?from=${m1Day(10)}&to=${m1Day(5)}`)).status).toBe(400);
+  });
+
   it('shows an estimate, and refuses inventory-adjusted profit without inventory valuations', async () => {
     const report = usd(await analytics(m1Range.from, m1Range.to));
     expect(report.profit.estimate).toMatchObject({ supported: true, revenue: 2600, cogs: 750, opex: 910, profit: 940 });
@@ -222,5 +254,19 @@ describe('drill-down and dashboard', () => {
     await record('expense', { category: 'نظافة', currency: 'USD', amount: 7, source: 'register', date: today });
     const report = await analytics(today, today);
     expect(report.unclosedDays).toEqual([today]);
+  });
+
+  it('includes credit-sale details for a closed day even when its sales effect is zero', async () => {
+    const date = m1Day(22);
+    await record('landlord_take', { partyId: ids.landlord, currency: 'USD', amount: 25, purpose: 'loan', source: 'treasury', date });
+    await record('landlord_settle', { partyId: ids.landlord, currency: 'USD', amount: 25, applyTo: 'loan', destination: 'register', date });
+    await record('customer_debt', { partyId: ids.customer, currency: 'USD', amount: 25, date });
+    const pending = (await call('get', `/summaries/sales?from=${date}&to=${date}`)).body;
+    expect(pending.days).toEqual([]);
+    await record('daily_closing', { date, counted: { USD: 0 } });
+    const response = await call('get', `/summaries/sales?from=${date}&to=${date}`);
+    expect(response.status).toBe(200);
+    expect(response.body.report.byCurrency.USD.totals).toMatchObject({ sales: 0, creditSales: 25 });
+    expect(response.body.days[0].entries.map((entry) => entry.type).sort()).toEqual(['customer_debt', 'daily_closing']);
   });
 });
